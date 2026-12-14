@@ -1,0 +1,3468 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>OSCE 3D Simulator | محاكي الأوسكي ثلاثي الأبعاد</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Google Fonts: Cairo & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Cairo', 'Inter', 'sans-serif'],
+                        en: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        scrubs: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            300: '#5eead4',
+                            400: '#2dd4bf',
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            700: '#0f766e',
+                            800: '#115e59',
+                            900: '#134e4a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Cairo', sans-serif;
+            background-color: #0f172a;
+            user-select: none;
+        }
+        .en-term {
+            font-family: 'Inter', sans-serif;
+            direction: ltr;
+            display: inline-block;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            outline: none;
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.80);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-8px); }
+            40%, 80% { transform: translateX(8px); }
+        }
+        .animate-shake {
+            animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both;
+        }
+        @keyframes popIn {
+            0% { opacity: 0; transform: scale(0.94) translateY(8px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-pop-in {
+            animation: popIn 0.3s ease-out forwards;
+        }
+        /* Virtual Joystick Styling */
+        #joystick-base {
+            width: 112px;
+            height: 112px;
+            border-radius: 9999px;
+            background: rgba(15, 23, 42, 0.72);
+            border: 2px solid rgba(45, 212, 191, 0.45);
+            backdrop-filter: blur(10px);
+            position: relative;
+            touch-action: none;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+        }
+        #joystick-stick {
+            width: 46px;
+            height: 46px;
+            border-radius: 9999px;
+            background: linear-gradient(135deg, #14b8a6, #0284c7);
+            border: 2px solid rgba(255, 255, 255, 0.85);
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 4px 12px rgba(20, 184, 166, 0.6);
+            pointer-events: none;
+        }
+        /* 3D Floating Speech Bubbles */
+        .speech-bubble-3d {
+            transition: opacity 0.25s ease, transform 0.25s ease;
+            filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.55));
+        }
+        .speech-bubble-3d::after {
+            content: '';
+            position: absolute;
+            bottom: -8px;
+            left: 50%;
+            transform: translateX(-50%);
+            border-width: 8px 8px 0;
+            border-style: solid;
+        }
+        .bubble-nurse::after {
+            border-color: rgba(13, 148, 136, 0.95) transparent transparent;
+        }
+        .bubble-patient::after {
+            border-color: rgba(30, 41, 59, 0.95) transparent transparent;
+        }
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.5); border-radius: 9999px; }
+    </style>
+</head>
+<body class="text-white">
+
+    <!-- ==================== 3D VIEWPORT CANVAS ==================== -->
+    <div id="canvas-container" dir="ltr"></div>
+
+    <!-- ==================== 3D FLOATING SPEECH BUBBLES ==================== -->
+    <div id="bubble-nurse" class="speech-bubble-3d bubble-nurse fixed z-25 pointer-events-none hidden max-w-[250px] sm:max-w-[290px] px-3.5 py-2.5 rounded-2xl bg-scrubs-600/95 border border-scrubs-300/60 text-white text-xs font-extrabold leading-relaxed text-center transform -translate-x-1/2 -translate-y-full">
+        <div class="text-[10px] text-scrubs-100 font-black mb-0.5">🩺 أنت (الممرض):</div>
+        <div id="bubble-nurse-text">ازيك يا عم محمد عامل ايه النهارده؟</div>
+    </div>
+
+    <div id="bubble-patient" class="speech-bubble-3d bubble-patient fixed z-25 pointer-events-none hidden max-w-[250px] sm:max-w-[290px] px-3.5 py-2.5 rounded-2xl bg-slate-800/95 border border-amber-400/60 text-white text-xs font-extrabold leading-relaxed text-center transform -translate-x-1/2 -translate-y-full">
+        <div class="text-[10px] text-amber-300 font-black mb-0.5">👴 عم محمد (المريض):</div>
+        <div id="bubble-patient-text">الله يسلمك يا ابني يا رب!</div>
+    </div>
+
+    <!-- ==================== 3D HOVER TOOLTIP ==================== -->
+    <div id="hover-tooltip" class="fixed z-30 pointer-events-none hidden px-3.5 py-1.5 rounded-xl bg-slate-900/90 border border-scrubs-400/60 text-white shadow-xl text-xs font-extrabold whitespace-nowrap transform -translate-x-1/2 -translate-y-full">
+        <span id="tooltip-ar" class="text-scrubs-300">حوض التعقيم</span>
+        <span class="mx-1 text-slate-500">|</span>
+        <span id="tooltip-en" class="en-term text-[11px] text-slate-300">Handwashing Sink</span>
+    </div>
+
+    <!-- ==================== OVERLAY 1: MAIN MENU / LOBBY ==================== -->
+    <div id="ui-lobby" class="fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-6 pointer-events-none overflow-y-auto">
+        <!-- Top Header -->
+        <div class="max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-3 pointer-events-auto">
+            <div class="glass-panel px-4 py-2.5 rounded-2xl flex items-center gap-3 shadow-lg">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-scrubs-500 to-blue-600 flex items-center justify-center text-xl shadow-md">
+                    🏥
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="font-black text-base sm:text-lg tracking-tight">OSCE 3D Lab</h1>
+                        <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-scrubs-500/20 text-scrubs-300 border border-scrubs-400/30">محاكي واقعي 3D</span>
+                    </div>
+                    <p class="text-[11px] text-slate-300 hidden sm:block">اتحرك بشخصيتك ونفّذ خطوات الأوسكي بإيدك على الأدوات والمريض</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <div class="glass-panel px-3.5 py-2 rounded-2xl flex items-center gap-2 shadow-lg">
+                    <span class="text-base">🩺</span>
+                    <div>
+                        <div id="lobby-rank" class="text-[11px] font-extrabold text-scrubs-300">طالب فاندا</div>
+                        <div class="text-xs font-black font-en text-white"><span id="lobby-xp">0</span> XP</div>
+                    </div>
+                </div>
+                <button onclick="toggleSound()" class="glass-panel p-2.5 rounded-2xl hover:bg-white/10 transition shadow-lg" title="الصوت">
+                    <span id="sound-icon">🔊</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Center Station Selector Card -->
+        <div class="max-w-5xl w-full mx-auto my-auto pt-4 pointer-events-auto space-y-4">
+            <div class="glass-panel rounded-3xl p-5 sm:p-6 shadow-2xl space-y-5">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-4">
+                    <div>
+                        <span class="text-xs font-extrabold text-scrubs-400">معمل المهارات التمريضية ثلاثي الأبعاد</span>
+                        <h2 class="text-xl sm:text-2xl font-black mt-0.5">اختار محطة الأوسكي وابدأ التطبيق العملي</h2>
+                        <p class="text-xs text-slate-300 mt-1">اتحرك بشخصيتك ناحية الحوض، الستارة، الترويلي، والمريض بالترتيب الصح!</p>
+                    </div>
+
+                    <!-- Mode Switcher -->
+                    <div class="grid grid-cols-2 gap-1.5 bg-slate-950/70 p-1.5 rounded-2xl border border-white/10 shrink-0">
+                        <button id="btn-mode-practice" onclick="setGameMode('practice')" class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-scrubs-600 text-white shadow transition">
+                            📖 تدريب 3D (بشرح)
+                        </button>
+                        <button id="btn-mode-exam" onclick="setGameMode('exam')" class="px-3.5 py-2 rounded-xl text-xs font-extrabold text-slate-300 hover:text-white transition">
+                            ⏱️ امتحان أوسكي
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 4 Interactive 3D Procedures Grid -->
+                <div id="lobby-stations-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    <!-- Populated via JS -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== OVERLAY 2: IN-GAME 3D HUD ==================== -->
+    <div id="ui-hud" class="fixed inset-0 z-20 hidden pointer-events-none flex flex-col justify-between p-3 sm:p-4">
+        
+        <!-- Top HUD Bar -->
+        <div class="max-w-6xl w-full mx-auto space-y-2 pointer-events-auto">
+            <div class="glass-panel rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-xl">
+                <div class="flex items-center gap-2.5">
+                    <button onclick="openExitModal()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-rose-500/80 text-xs font-extrabold transition flex items-center gap-1">
+                        <span>➡️</span>
+                        <span>خروج</span>
+                    </button>
+                    <div>
+                        <div class="flex items-center gap-1.5">
+                            <span id="hud-mode-tag" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-scrubs-500/30 text-scrubs-300">تدريب 3D</span>
+                            <span id="hud-step-progress" class="text-[11px] font-bold text-slate-300">خطوة 1 / 7</span>
+                        </div>
+                        <h2 id="hud-title" class="text-sm sm:text-base font-black text-white leading-tight">الحقن العضلي</h2>
+                    </div>
+                </div>
+
+                <!-- Camera Mode Toggle -->
+                <div class="hidden md:flex items-center gap-1.5 bg-slate-950/60 p-1 rounded-xl border border-white/10">
+                    <button onclick="setCameraMode('follow')" id="cam-btn-follow" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-scrubs-600 text-white transition">🏃‍♂️ تتبع الشخصية</button>
+                    <button onclick="setCameraMode('overview')" id="cam-btn-overview" class="px-2.5 py-1 rounded-lg text-[11px] font-bold hover:bg-white/15 transition">🏥 الغرفة كاملة</button>
+                </div>
+
+                <!-- Timer, Mistakes, Checklist -->
+                <div class="flex items-center gap-2">
+                    <button id="hud-checklist-btn" onclick="openChecklistModal(activeStation.id)" class="px-2.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-300 text-xs font-extrabold transition">
+                        📋 التشيك ليست
+                    </button>
+                    <div class="bg-slate-950/70 px-2.5 py-1 rounded-xl border border-white/10 text-center">
+                        <div class="text-[9px] text-slate-400 font-bold">أخطاء</div>
+                        <div id="hud-mistakes" class="text-xs font-black text-rose-400 font-en">0</div>
+                    </div>
+                    <div class="bg-slate-950/70 px-3 py-1 rounded-xl border border-white/10 text-center min-w-[68px]">
+                        <div class="text-[9px] text-slate-400 font-bold">الوقت</div>
+                        <div id="hud-timer" class="text-xs sm:text-sm font-black text-white font-en">05:00</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Examiner Live Feedback & Scenario Bar -->
+            <div id="examiner-banner" class="glass-panel rounded-2xl px-4 py-2.5 shadow-lg border-r-4 border-r-scrubs-400 flex items-center justify-between gap-3 transition-all">
+                <div class="flex items-center gap-2.5">
+                    <span id="examiner-avatar" class="text-xl shrink-0">👩‍🏫</span>
+                    <div>
+                        <div id="examiner-header" class="text-[11px] font-extrabold text-scrubs-300">المطلوب الآن في اللجنة:</div>
+                        <p id="examiner-message" class="text-xs sm:text-sm font-bold text-white leading-snug">
+                            اتحرك بشخصيتك ناحية العنصر المطلوب واضغط تفاعل!
+                        </p>
+                    </div>
+                </div>
+                <button id="hud-hint-btn" onclick="trigger3DHint()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black shrink-0 transition shadow">
+                    💡 دلّني 3D
+                </button>
+            </div>
+        </div>
+
+        <!-- Bottom Character Controls: Proximity Interaction + Virtual Joystick -->
+        <div class="max-w-6xl w-full mx-auto flex items-end justify-between gap-3 pointer-events-none pb-1">
+            <!-- Proximity Interaction Box -->
+            <div class="pointer-events-auto glass-panel rounded-2xl p-3 sm:p-3.5 shadow-2xl border border-white/15 max-w-xs sm:max-w-sm w-full space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span id="nearby-icon" class="text-lg shrink-0">🚶‍♂️</span>
+                        <div class="truncate">
+                            <div class="text-[10px] font-bold text-slate-400">المكان القريب منك:</div>
+                            <div id="nearby-label" class="text-xs sm:text-sm font-black text-scrubs-300 truncate">اتحرك ناحية الحوض أو الترويلي أو المريض</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex gap-2">
+                    <button id="btn-interact-nearby" onclick="interactWithNearby()" class="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 text-slate-300 border border-white/10 font-extrabold text-xs sm:text-sm transition flex items-center justify-center gap-1.5">
+                        <span>🖐️</span>
+                        <span id="btn-interact-text" class="truncate">اقترب من أداة أو مريض</span>
+                    </button>
+                    <button id="btn-chat-patient" onclick="openPatientChatModal()" class="py-2.5 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 border border-amber-400/40 font-extrabold text-xs transition flex items-center justify-center gap-1 shrink-0" title="اتكلم وهزّر مع عم محمد">
+                        <span>💬</span>
+                        <span class="hidden sm:inline">عم محمد</span>
+                    </button>
+                </div>
+
+                <div class="text-[10px] text-slate-400 text-center hidden sm:block">
+                    الحركة: <span class="en-term text-slate-200 font-bold">WASD / Arrows</span> • التفاعل: <span class="en-term text-scrubs-300 font-bold">E / Space</span> • الكلام: <span class="en-term text-amber-300 font-bold">T</span>
+                </div>
+            </div>
+
+            <!-- Virtual Analog Joystick -->
+            <div class="pointer-events-auto flex flex-col items-center gap-1 shrink-0" dir="ltr">
+                <div id="joystick-base">
+                    <div id="joystick-stick"></div>
+                </div>
+                <span class="text-[10px] font-bold text-slate-300 bg-slate-950/70 px-2 py-0.5 rounded-full border border-white/10">حرّك الشخصية</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== OVERLAY 3: OSCE EVALUATION RESULTS ==================== -->
+    <div id="ui-results" class="fixed inset-0 z-30 hidden bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+        <div class="glass-panel rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl space-y-5 text-center animate-pop-in my-auto">
+            <div id="res-icon" class="w-16 h-16 mx-auto rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-4xl">
+                🏆
+            </div>
+            <div>
+                <span class="text-xs font-extrabold text-scrubs-300">تقييم لجنة الأوسكي (<span class="en-term">3D OSCE Evaluation</span>)</span>
+                <h2 id="res-title" class="text-2xl sm:text-3xl font-black mt-1">امتياز! قفلت المحطة</h2>
+                <p id="res-subtitle" class="text-xs sm:text-sm text-slate-300 mt-1"></p>
+            </div>
+
+            <div class="grid grid-cols-3 gap-3">
+                <div class="bg-slate-900/80 p-3 rounded-2xl border border-white/10">
+                    <div class="text-[11px] text-slate-400 font-bold">الدرجة</div>
+                    <div id="res-score" class="text-2xl font-black text-scrubs-400 font-en mt-0.5">100%</div>
+                </div>
+                <div class="bg-slate-900/80 p-3 rounded-2xl border border-white/10">
+                    <div class="text-[11px] text-slate-400 font-bold">الوقت</div>
+                    <div id="res-time" class="text-xl font-black text-white font-en mt-0.5">01:30</div>
+                </div>
+                <div class="bg-slate-900/80 p-3 rounded-2xl border border-white/10">
+                    <div class="text-[11px] text-slate-400 font-bold">الخبرة</div>
+                    <div id="res-xp" class="text-xl font-black text-amber-400 font-en mt-0.5">+150 XP</div>
+                </div>
+            </div>
+
+            <div id="res-breakdown" class="text-right space-y-2 max-h-48 overflow-y-auto bg-slate-950/60 p-3.5 rounded-2xl border border-white/10">
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button onclick="retryStation()" class="px-5 py-3 rounded-2xl bg-scrubs-600 hover:bg-scrubs-500 text-white font-extrabold text-sm transition shadow-lg">
+                    🔄 إعادة المحطة
+                </button>
+                <button onclick="returnToLobby()" class="px-5 py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-extrabold text-sm transition">
+                    🏥 العودة للقائمة الرئيسية
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: CHECKLIST REFERENCE ==================== -->
+    <div id="modal-checklist" class="fixed inset-0 z-40 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel rounded-3xl max-w-xl w-full max-h-[85vh] flex flex-col shadow-2xl animate-pop-in">
+            <div class="p-4 sm:p-5 border-b border-white/10 flex items-center justify-between">
+                <div>
+                    <span class="text-[11px] font-extrabold text-scrubs-300">دليل خطوات اللجنة</span>
+                    <h3 id="modal-cl-title" class="text-lg font-black">خطوات البروسيدجر</h3>
+                </div>
+                <button onclick="closeChecklistModal()" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-rose-500/80 flex items-center justify-center font-bold transition">✕</button>
+            </div>
+            <div class="p-4 sm:p-5 overflow-y-auto space-y-3">
+                <div class="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-400/30">
+                    <div class="text-xs font-extrabold text-amber-300 mb-1">⭐ تريكة الممتحنين:</div>
+                    <p id="modal-cl-tip" class="text-xs text-slate-200 leading-relaxed font-semibold"></p>
+                </div>
+                <div id="modal-cl-steps" class="space-y-2"></div>
+            </div>
+            <div class="p-4 border-t border-white/10 flex justify-end gap-2">
+                <button onclick="closeChecklistModal()" class="px-4 py-2 rounded-xl bg-white/10 text-xs font-bold">إغلاق</button>
+                <button id="modal-cl-start" class="px-5 py-2 rounded-xl bg-scrubs-600 hover:bg-scrubs-500 text-xs font-extrabold">ابدأ المحاكاة 3D ⬅️</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: EXIT CONFIRMATION ==================== -->
+    <div id="modal-exit" class="fixed inset-0 z-40 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel rounded-3xl max-w-sm w-full p-6 text-center space-y-4 shadow-2xl animate-pop-in">
+            <div class="text-3xl">⚠️</div>
+            <h3 class="text-lg font-black">تخرج من محطة الأوسكي؟</h3>
+            <p class="text-xs text-slate-300">هيتم إلغاء المحاولة الحالية والعودة لغرفة الاختيار.</p>
+            <div class="flex gap-2.5 pt-1">
+                <button onclick="closeExitModal()" class="flex-1 py-2.5 rounded-xl bg-white/10 font-bold text-xs">كمّل اللعب</button>
+                <button onclick="confirmExit()" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 font-bold text-xs">خروج</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: EGYPTIAN DIALOGUE WITH AMM MOHAMED ==================== -->
+    <div id="modal-chat" class="fixed inset-0 z-40 hidden bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel rounded-3xl max-w-lg w-full max-h-[85vh] flex flex-col shadow-2xl animate-pop-in border border-amber-400/30">
+            <div class="p-4 border-b border-white/10 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-2xl">👴</span>
+                    <div>
+                        <h3 class="text-base font-black text-white">اتكلم مع عم محمد (المريض)</h3>
+                        <p class="text-[11px] text-amber-300 font-semibold">حوار واقعي وهزار بالعامية المصرية + صوت 🔊</p>
+                    </div>
+                </div>
+                <button onclick="closePatientChatModal()" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-rose-500/80 flex items-center justify-center font-bold transition">✕</button>
+            </div>
+
+            <!-- Conversation Log -->
+            <div id="chat-history-box" class="p-4 overflow-y-auto space-y-2.5 max-h-56 bg-slate-950/50 text-xs">
+                <div class="p-2.5 rounded-2xl bg-slate-800/90 border border-white/10 text-slate-200">
+                    <span class="font-black text-amber-300">👴 عم محمد:</span> أهلاً يا دكتور، منوّر العنبر والله! قوللي هنعمل إيه النهارده؟
+                </div>
+            </div>
+
+            <!-- Quick Egyptian Banter Presets -->
+            <div class="p-3.5 border-t border-white/10 space-y-2.5">
+                <div class="text-[11px] font-extrabold text-scrubs-300">جمل سريعة بالعامية المصرية:</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button onclick="sendQuickBanter('greeting')" class="text-right p-2.5 rounded-xl bg-scrubs-600/25 hover:bg-scrubs-600/45 border border-scrubs-400/30 text-[11px] font-bold transition">
+                        😂 ازيك يا عم محمد عامل ايه النهارده؟ ألف سلامة عليك يا راجل ما انت زي الفل أهو!
+                    </button>
+                    <button onclick="sendQuickBanter('explain')" class="text-right p-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-[11px] font-bold transition">
+                        🩺 ما تقلقش يا عم محمد، هشرحلك الإجراء ببساطة ومش هتحس بأي حاجة!
+                    </button>
+                    <button onclick="sendQuickBanter('reassure')" class="text-right p-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-[11px] font-bold transition">
+                        💪 إنت بطل يا عم محمد، ثانية واحدة وهنخلص وهتبقى زي الحصان!
+                    </button>
+                    <button onclick="sendQuickBanter('check_pain')" class="text-right p-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-[11px] font-bold transition">
+                        ❤️ حاسس بأي دوخة أو تعب دلوقتي يا عم محمد؟ طمني عليك.
+                    </button>
+                </div>
+
+                <!-- Free Custom Egyptian Text Input -->
+                <form onsubmit="handleCustomChatSubmit(event)" class="flex gap-2 pt-1">
+                    <input id="custom-chat-input" type="text" placeholder="اكتب أي كلام أو هزار لعم محمد بالعامية..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-scrubs-400">
+                    <button id="custom-chat-send" type="submit" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition shrink-0">
+                        قول 🗣️
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 3D ENGINE & OSCE LOGIC ==================== -->
+    <script>
+        /**
+         * 1. CLINICAL OSCE STATIONS DATABASE
+         */
+        const STATIONS = [
+            {
+                id: 'im_injection',
+                title: 'الحقن العضلي',
+                enTitle: 'IM Injection (3D)',
+                icon: '💉',
+                durationSec: 240,
+                scenario: 'مريض محتاج حقنة مسكن عضلي 3 مل. نفّذ الخطوات بالترتيب في الغرفة الـ 3D.',
+                goldenTip: 'اوعى تقفل الستارة بعد ما تدي الحقنة! اقفل الستارة الأول للخصوصية، وبعد الحقن ارمي السرنجة في صندوق الأمان (Sharps Box) بدون ما تغطي السن.',
+                steps: [
+                    {
+                        targetId: 'sink',
+                        shortLabel: 'غسل اليدين عند الحوض',
+                        fullText: 'التوجه للحوض وغسل وتطهير اليدين (Hand Hygiene)',
+                        rationale: 'أول خطوة أساسية لمنع انتقال العدوى قبل لمس الأدوات أو المريض.',
+                        animType: 'wash_hands'
+                    },
+                    {
+                        targetId: 'curtain',
+                        shortLabel: 'قفل ستارة الخصوصية',
+                        fullText: 'سحب ستارة الخصوصية حول السرير (Provide Privacy)',
+                        rationale: 'الحفاظ على خصوصية المريض قبل كشف مكان الحقن العضلي.',
+                        animType: 'close_curtain'
+                    },
+                    {
+                        targetId: 'patient_head',
+                        shortLabel: 'التعريف والتأكد من المريض',
+                        fullText: 'التعريف بالنفس والتأكد من هوية المريض وشرح الإجراء',
+                        rationale: 'تطبيق قواعد الدواء الخمسة (5 Rights) وطمأنة المريض.',
+                        animType: 'talk_patient'
+                    },
+                    {
+                        targetId: 'trolley_gloves',
+                        shortLabel: 'ارتداء الجوانتي من الترويلي',
+                        fullText: 'ارتداء الجوانتي النظيف وتجهيز السرنجة ومسحة الكحول',
+                        rationale: 'الوقاية الشخصية وتجهيز الأدوات المعقمة قبل الحقن.',
+                        animType: 'equip_gloves'
+                    },
+                    {
+                        targetId: 'patient_injection',
+                        shortLabel: 'تطهير وحقن العضلة 90°',
+                        fullText: 'تحديد الربع العلوي الخارجي، التطهير، وإدخال السن بزاوية 90°',
+                        rationale: 'الحقن العميق بزاوية قائمة في المكان الآمن بعيداً عن العصب الوركي.',
+                        animType: 'inject_im'
+                    },
+                    {
+                        targetId: 'sharps_box',
+                        shortLabel: 'رمي السرنجة في Sharps Box',
+                        fullText: 'التخلص من السرنجة فوراً في صندوق الأمان بدون تغطية السن',
+                        rationale: 'ممنوع منعاً باتاً تغطية السن (No Recapping) لتجنب وخز الإبر.',
+                        animType: 'dispose_sharp'
+                    },
+                    {
+                        targetId: 'patient_chart',
+                        shortLabel: 'تسجيل الجرعة في الملف',
+                        fullText: 'خلع الجوانتي، غسل اليدين، وتوثيق الدواء في ملف المريض',
+                        rationale: 'التوثيق الفوري (Documentation) يثبت إعطاء الجرعة ووقتها.',
+                        animType: 'document_chart'
+                    }
+                ]
+            },
+            {
+                id: 'vital_signs',
+                title: 'قياس العلامات الحيوية',
+                enTitle: 'Vital Signs (3D)',
+                icon: '🩺',
+                durationSec: 210,
+                scenario: 'مطلوب قياس العلامات الحيوية كاملة للمريض ومتابعة القراءات على شاشة المونيتور وتوثيقها.',
+                goldenTip: 'عدّ التنفس (Respiration) وإيدك لسه على معصم المريض من غير ما تقوله عشان ميغيرش معدل نفسه!',
+                steps: [
+                    {
+                        targetId: 'sink',
+                        shortLabel: 'غسل وتطهير اليدين',
+                        fullText: 'غسل وتطهير اليدين جيداً قبل فحص المريض',
+                        rationale: 'أساس مكافحة العدوى في أي محطة أوسكي.',
+                        animType: 'wash_hands'
+                    },
+                    {
+                        targetId: 'patient_head',
+                        shortLabel: 'التعريف وشرح الإجراء',
+                        fullText: 'التأكد من هوية المريض وشرح قياس العلامات الحيوية له',
+                        rationale: 'تهدئة المريض تضمن قراءات طبيعية للضغط والنبض.',
+                        animType: 'talk_patient'
+                    },
+                    {
+                        targetId: 'trolley_thermometer',
+                        shortLabel: 'قياس الحرارة بالترمومتر',
+                        fullText: 'تطهير الترمومتر ووضعه لقياس درجة حرارة المريض',
+                        rationale: 'التأكد من تطهير الترمومتر قبل وبعد الاستخدام.',
+                        animType: 'measure_temp'
+                    },
+                    {
+                        targetId: 'patient_arm',
+                        shortLabel: 'قياس النبض والتنفس دقيقتين',
+                        fullText: 'جس النبض الكعبري دقيقة ثم عدّ التنفس دقيقة بدون تنبيه المريض',
+                        rationale: 'إبقاء اليد على المعصم أثناء عد التنفس يمنع المريض من التحكم في نفسه.',
+                        animType: 'measure_pulse'
+                    },
+                    {
+                        targetId: 'trolley_bp',
+                        shortLabel: 'قياس ضغط الدم بالسماعة',
+                        fullText: 'لف كفة جهاز الضغط أعلى الكوع بـ 2.5 سم وقياس الضغط',
+                        rationale: 'الوضع الصحيح للكفة يضمن دقة قراءة الانقباض والانبساط.',
+                        animType: 'measure_bp'
+                    },
+                    {
+                        targetId: 'patient_chart',
+                        shortLabel: 'توثيق القراءات في الملف',
+                        fullText: 'تطهير الأدوات وغسل اليدين وتسجيل العلامات في تذكرة المريض',
+                        rationale: 'تسجيل القراءات ومقارنتها بالمعدلات الطبيعية.',
+                        animType: 'document_chart'
+                    }
+                ]
+            },
+            {
+                id: 'iv_cannula',
+                title: 'تركيب الكانيولا الوريدية',
+                enTitle: 'IV Cannulation (3D)',
+                icon: '🩸',
+                durationSec: 270,
+                scenario: 'مريض محتاج تركيب كانيولا وريدية مقاس 20G لبدء المحاليل الوريدية.',
+                goldenTip: 'فك التورنكيه (Tourniquet) بمجرد دخول الكانيولا وظهور الدم وقبل ما تسحب الإبرة المعدنية بالكامل!',
+                steps: [
+                    {
+                        targetId: 'sink',
+                        shortLabel: 'غسل وتطهير اليدين',
+                        fullText: 'غسل اليدين وتجهيز أدوات الكانيولا على الترويلي',
+                        rationale: 'منع تلوث مجرى الدم أثناء تركيب القسطرة الوريدية.',
+                        animType: 'wash_hands'
+                    },
+                    {
+                        targetId: 'patient_head',
+                        shortLabel: 'التأكد من هوية المريض',
+                        fullText: 'التعريف بالنفس والتأكد من اسم المريض وشرح الإجراء',
+                        rationale: 'تطمين المريض وتحديد الذراع المناسب للتركيب.',
+                        animType: 'talk_patient'
+                    },
+                    {
+                        targetId: 'trolley_gloves',
+                        shortLabel: 'ارتداء الجوانتي والتورنكيه',
+                        fullText: 'ارتداء الجوانتي النظيف وربط التورنكيه أعلى الوريد بـ 5-10 سم',
+                        rationale: 'إظهار الأوردة بوضوح وحماية الممرض من التعرض للدم.',
+                        animType: 'equip_gloves'
+                    },
+                    {
+                        targetId: 'patient_arm',
+                        shortLabel: 'تطهير الوريد وإدخال الكانيولا',
+                        fullText: 'تطهير الجلد بالكحول وإدخال الكانيولا بزاوية 15-30° ثم فك التورنكيه',
+                        rationale: 'ملاحظة رجوع الدم (Flashback) وفك التورنكيه قبل سحب السن المعدني.',
+                        animType: 'insert_cannula'
+                    },
+                    {
+                        targetId: 'sharps_box',
+                        shortLabel: 'التخلص من السن في Sharps Box',
+                        fullText: 'رمي الإبرة المعدنية (Stylet) فوراً في صندوق الأمان',
+                        rationale: 'حماية الطاقم الطبي من الإصابات الملوثة بالدم.',
+                        animType: 'dispose_sharp'
+                    },
+                    {
+                        targetId: 'trolley_dressing',
+                        shortLabel: 'تسليك وتثبيت الكانيولا',
+                        fullText: 'اختبار الكانيولا بمحلول ملح وتثبيتها بالبلاستر مع كتابة التاريخ',
+                        rationale: 'التأكد من عدم التسريب وتحديد موعد تغييرها بعد 72 ساعة.',
+                        animType: 'secure_iv'
+                    },
+                    {
+                        targetId: 'patient_chart',
+                        shortLabel: 'توثيق التركيب في الملف',
+                        fullText: 'خلع الجوانتي وغسل اليدين وتوثيق مقاس ومكان الكانيولا',
+                        rationale: 'التوثيق الكامل في ملف التمريض.',
+                        animType: 'document_chart'
+                    }
+                ]
+            },
+            {
+                id: 'blood_glucose',
+                title: 'قياس السكر العشوائي',
+                enTitle: 'Blood Glucose RBS (3D)',
+                icon: '📟',
+                durationSec: 180,
+                scenario: 'مريض سكري ومطلوب قياس نسبة السكر العشوائي في الدم قبل الوجبة.',
+                goldenTip: 'امسح أول نقطة دم بقطنة جافة واستخدم النقطة التانية عشان النتيجة متتأثرش بالكحول أو سوائل الأنسجة!',
+                steps: [
+                    {
+                        targetId: 'sink',
+                        shortLabel: 'غسل وتطهير اليدين',
+                        fullText: 'غسل اليدين والتأكد من صلاحية شرائط جهاز السكر',
+                        rationale: 'ضمان النظافة ودقة الشرائط المستخدمة.',
+                        animType: 'wash_hands'
+                    },
+                    {
+                        targetId: 'patient_head',
+                        shortLabel: 'التأكد من هوية المريض',
+                        fullText: 'التعريف بالنفس والتأكد من هوية المريض وشرح الوخز البسيط',
+                        rationale: 'التواصل الجيد قبل أخذ العينة.',
+                        animType: 'talk_patient'
+                    },
+                    {
+                        targetId: 'trolley_gloves',
+                        shortLabel: 'ارتداء الجوانتي وتجهيز الجهاز',
+                        fullText: 'ارتداء الجوانتي النظيف وإدخال شريط القياس في الجهاز',
+                        rationale: 'الوقاية الشخصية وتحضير الجهاز للقراءة.',
+                        animType: 'equip_gloves'
+                    },
+                    {
+                        targetId: 'patient_arm',
+                        shortLabel: 'تطهير ووخز جانب الإصبع',
+                        fullText: 'تطهير جانب طرف الإصبع وتركه يجف ثم الوخز بالشكاكة',
+                        rationale: 'جانب الإصبع أقل ألماً، وجفاف الكحول يمنع تخفيف العينة.',
+                        animType: 'prick_finger'
+                    },
+                    {
+                        targetId: 'sharps_box',
+                        shortLabel: 'رمي الشكاكة في Sharps Box',
+                        fullText: 'التخلص من الشكاكة فوراً في صندوق الأمان',
+                        rationale: 'منع الوخز العرضي.',
+                        animType: 'dispose_sharp'
+                    },
+                    {
+                        targetId: 'trolley_glucometer',
+                        shortLabel: 'مسح أول نقطة وقياس التانية',
+                        fullText: 'مسح أول نقطة دم بقطنة جافة ووضع النقطة التانية على الشريط',
+                        rationale: 'أول نقطة مختلطة بسائل الأنسجة؛ النقطة التانية تعطي القراءة الدقيقة.',
+                        animType: 'read_glucose'
+                    },
+                    {
+                        targetId: 'patient_chart',
+                        shortLabel: 'تسجيل النتيجة في الملف',
+                        fullText: 'الضغط بقطنة جافة، غسل اليدين، وتوثيق قراءة السكر في الملف',
+                        rationale: 'إبلاغ الطبيب وتحديد جرعة العلاج بناءً على القراءة.',
+                        animType: 'document_chart'
+                    }
+                ]
+            }
+        ];
+
+        /**
+         * 2. GLOBAL STATE & PERSISTENCE
+         */
+        let gameMode = 'practice'; // 'practice' | 'exam'
+        let activeStation = null;
+        let currentStepIdx = 0;
+        let stepResults = [];
+        let attemptsOnStep = 0;
+        let totalMistakes = 0;
+        let timerId = null;
+        let timeLeft = 0;
+        let startDuration = 0;
+        let soundOn = true;
+
+        let stats = JSON.parse(localStorage.getItem('osce_3d_stats') || '{"xp":0,"best":{}}');
+
+        /**
+         * 3. WEB AUDIO SYNTHESIZER
+         */
+        let audioCtx = null;
+        function playSFX(type) {
+            if (!soundOn) return;
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                if (type === 'correct') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(587.33, now);
+                    osc.frequency.setValueAtTime(880, now + 0.09);
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+                    osc.start(now);
+                    osc.stop(now + 0.28);
+                } else if (type === 'wrong') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(175, now);
+                    osc.frequency.linearRampToValueAtTime(125, now + 0.22);
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+                    osc.start(now);
+                    osc.stop(now + 0.25);
+                } else if (type === 'beep') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(1046.5, now);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+                    osc.start(now);
+                    osc.stop(now + 0.14);
+                } else if (type === 'win') {
+                    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+                        const o = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        o.type = 'triangle';
+                        o.connect(g);
+                        g.connect(audioCtx.destination);
+                        o.frequency.setValueAtTime(f, now + i * 0.1);
+                        g.gain.setValueAtTime(0.14, now + i * 0.1);
+                        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.1 + 0.35);
+                        o.start(now + i * 0.1);
+                        o.stop(now + i * 0.1 + 0.35);
+                    });
+                }
+            } catch (e) {}
+        }
+
+        function toggleSound() {
+            soundOn = !soundOn;
+            document.getElementById('sound-icon').textContent = soundOn ? '🔊' : '🔇';
+        }
+
+        /**
+         * 4. THREE.JS 3D HOSPITAL ROOM ENGINE
+         */
+        let scene, camera, renderer, raycaster, pointer;
+        let interactiveMeshes = [];
+        let hoveredGroup = null;
+        let hintHighlightMesh = null;
+
+        let patientChest, patientHead, patientRightArm, curtainMesh, waterParticles = [];
+        let activeToolMesh = null;
+        let toolAnimProgress = 0;
+        let toolStartPos = new THREE.Vector3();
+        let toolEndPos = new THREE.Vector3();
+        let monitorCanvas, monitorCtx, monitorTexture;
+        let monitorReadings = { hr: '--', bp: '---/--', temp: '--.-', resp: '--', rbs: '---' };
+        let ecgPhase = 0;
+
+        // Playable 3D Nurse Character & Movement State
+        let nursePlayer = null;
+        let nurseParts = { leftLeg: null, rightLeg: null, leftArm: null, rightArm: null, head: null };
+        let nurseWalkCycle = 0;
+        let nurseActionTimer = 0;
+        let nearbyTarget = null;
+        let autoWalkDest = null;
+        let autoWalkTargetId = null;
+        let proximityFloorRing = null;
+
+        const keysPressed = {};
+        const joyInput = { x: 0, y: 0, active: false };
+        let cameraFollowMode = 'follow'; // 'follow' | 'overview'
+
+        // Spacious Room Solid Obstacles (Cleanly aligned with expanded 16x14 room layout)
+        const ROOM_OBSTACLES = [
+            { minX: -1.22, maxX: 0.42,  minZ: -4.15, maxZ: -1.45 }, // Hospital Bed (عم محمد)
+            { minX: -6.90, maxX: -5.75, minZ: -3.20, maxZ: -2.00 }, // Handwashing Sink
+            { minX: 2.18,  maxX: 4.02,  minZ: -2.16, maxZ: -1.04 }, // Large Organized Medical Trolley
+            { minX: 4.25,  maxX: 4.85,  minZ: -1.90, maxZ: -1.30 }, // Sharps Box Stand
+            { minX: 2.15,  maxX: 3.45,  minZ: 1.55,  maxZ: 2.45 }   // Patient Chart & Documentation Desk
+        ];
+
+        // Orbit Camera State
+        let camState = {
+            theta: 0.28,
+            phi: 1.02,
+            radius: 9.2,
+            target: new THREE.Vector3(0, 1.1, -0.8),
+            desiredTheta: 0.28,
+            desiredPhi: 1.02,
+            desiredRadius: 9.2,
+            desiredTarget: new THREE.Vector3(0, 1.1, -0.8),
+            isDragging: false,
+            dragMoved: false,
+            prevX: 0,
+            prevY: 0
+        };
+
+        const CAMERA_PRESETS = {
+            overview: { theta: 0.28, phi: 1.02, radius: 9.2, target: [0, 1.1, -0.8] },
+            sink:     { theta: -1.15, phi: 1.15, radius: 4.0, target: [-5.5, 1.1, -2.6] },
+            trolley:  { theta: 0.65, phi: 0.95, radius: 3.2, target: [3.1, 0.96, -1.6] },
+            bed:      { theta: 0.25, phi: 0.98, radius: 4.4, target: [-0.2, 1.05, -2.8] }
+        };
+
+        function setCameraMode(mode) {
+            cameraFollowMode = mode;
+            const btnFollow = document.getElementById('cam-btn-follow');
+            const btnOverview = document.getElementById('cam-btn-overview');
+            if (btnFollow && btnOverview) {
+                btnFollow.className = mode === 'follow'
+                    ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-scrubs-600 text-white transition'
+                    : 'px-2.5 py-1 rounded-lg text-[11px] font-bold hover:bg-white/15 transition';
+                btnOverview.className = mode === 'overview'
+                    ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-scrubs-600 text-white transition'
+                    : 'px-2.5 py-1 rounded-lg text-[11px] font-bold hover:bg-white/15 transition';
+            }
+            if (mode === 'overview') {
+                setCameraPreset('overview');
+            } else {
+                camState.desiredRadius = 4.9;
+                camState.desiredPhi = 0.96;
+            }
+        }
+
+        function setCameraPreset(name) {
+            const p = CAMERA_PRESETS[name];
+            if (!p) return;
+            camState.desiredTheta = p.theta;
+            camState.desiredPhi = p.phi;
+            camState.desiredRadius = p.radius;
+            camState.desiredTarget.set(...p.target);
+        }
+
+        function init3D() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0f172a);
+            scene.fog = new THREE.FogExp2(0x0f172a, 0.026);
+
+            camera = new THREE.PerspectiveCamera(46, container.clientWidth / container.clientHeight, 0.1, 75);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            raycaster = new THREE.Raycaster();
+            pointer = new THREE.Vector2();
+
+            // Lighting
+            const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x334155, 0.92);
+            scene.add(hemiLight);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.98);
+            dirLight.position.set(5.5, 9.0, 6.5);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 1024;
+            dirLight.shadow.mapSize.height = 1024;
+            dirLight.shadow.camera.near = 1;
+            dirLight.shadow.camera.far = 28;
+            const d = 9.5;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            scene.add(dirLight);
+
+            const monitorGlow = new THREE.PointLight(0x2dd4bf, 0.55, 5);
+            monitorGlow.position.set(-2.2, 2.0, -4.0);
+            scene.add(monitorGlow);
+
+            // Build Spacious 3D Hospital Skills Room
+            buildRoomArchitecture();
+            buildHospitalBedAndPatient();
+            buildPrivacyCurtain();
+            buildHandwashingSink();
+            buildVitalSignsMonitor();
+            buildMedicalTrolley();
+            buildSharpsBox();
+            buildPatientChartStation();
+            buildNurseAvatar();
+
+            // Pulsing 3D Beacon Ring for Hints
+            const ringGeo = new THREE.RingGeometry(0.28, 0.42, 32);
+            const ringMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+            hintHighlightMesh = new THREE.Mesh(ringGeo, ringMat);
+            hintHighlightMesh.rotation.x = -Math.PI / 2;
+            hintHighlightMesh.visible = false;
+            scene.add(hintHighlightMesh);
+
+            // Proximity Floor Indicator Ring
+            const proxGeo = new THREE.RingGeometry(0.34, 0.45, 32);
+            const proxMat = new THREE.MeshBasicMaterial({ color: 0x2dd4bf, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
+            proximityFloorRing = new THREE.Mesh(proxGeo, proxMat);
+            proximityFloorRing.rotation.x = -Math.PI / 2;
+            proximityFloorRing.visible = false;
+            scene.add(proximityFloorRing);
+
+            setupCameraAndPointerEvents(renderer.domElement);
+            setupCharacterControls();
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function registerInteractive(group, id, arLabel, enLabel) {
+            group.userData = { id, arLabel, enLabel };
+            group.traverse(child => {
+                if (child.isMesh) {
+                    child.userData.parentGroup = group;
+                    interactiveMeshes.push(child);
+                }
+            });
+        }
+
+        function buildRoomArchitecture() {
+            // Spacious Clinical Tiled Floor (16m x 14m)
+            const floorCanvas = document.createElement('canvas');
+            floorCanvas.width = 512;
+            floorCanvas.height = 512;
+            const fCtx = floorCanvas.getContext('2d');
+            fCtx.fillStyle = '#cbd5e1';
+            fCtx.fillRect(0, 0, 512, 512);
+            fCtx.strokeStyle = '#94a3b8';
+            fCtx.lineWidth = 4;
+            for (let i = 0; i <= 512; i += 64) {
+                fCtx.beginPath(); fCtx.moveTo(i, 0); fCtx.lineTo(i, 512); fCtx.stroke();
+                fCtx.beginPath(); fCtx.moveTo(0, i); fCtx.lineTo(512, i); fCtx.stroke();
+            }
+            const floorTex = new THREE.CanvasTexture(floorCanvas);
+            floorTex.wrapS = THREE.RepeatWrapping;
+            floorTex.wrapT = THREE.RepeatWrapping;
+            floorTex.repeat.set(7, 6);
+
+            const floor = new THREE.Mesh(
+                new THREE.PlaneGeometry(16, 14),
+                new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.55, metalness: 0.05 })
+            );
+            floor.rotation.x = -Math.PI / 2;
+            floor.receiveShadow = true;
+            scene.add(floor);
+
+            // Back, Left, and Right Clinical Walls
+            const wallMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.8 });
+            const trimMat = new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.5 });
+
+            const backWall = new THREE.Mesh(new THREE.BoxGeometry(16, 4.0, 0.2), wallMat);
+            backWall.position.set(0, 2.0, -5.5);
+            backWall.receiveShadow = true;
+            scene.add(backWall);
+
+            const backStripe = new THREE.Mesh(new THREE.BoxGeometry(16, 0.24, 0.22), trimMat);
+            backStripe.position.set(0, 1.2, -5.5);
+            scene.add(backStripe);
+
+            const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, 4.0, 14), wallMat);
+            leftWall.position.set(-7.2, 2.0, 0.5);
+            leftWall.receiveShadow = true;
+            scene.add(leftWall);
+
+            const leftStripe = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 14), trimMat);
+            leftStripe.position.set(-7.2, 1.2, 0.5);
+            scene.add(leftStripe);
+
+            const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, 4.0, 14), wallMat);
+            rightWall.position.set(7.2, 2.0, 0.5);
+            rightWall.receiveShadow = true;
+            scene.add(rightWall);
+
+            // Bright Hospital Window on Right Wall
+            const winFrame = new THREE.Mesh(
+                new THREE.BoxGeometry(0.26, 1.7, 3.2),
+                new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 })
+            );
+            winFrame.position.set(7.15, 2.35, -1.5);
+            const winGlass = new THREE.Mesh(
+                new THREE.PlaneGeometry(3.0, 1.5),
+                new THREE.MeshBasicMaterial({ color: 0xbae6fd })
+            );
+            winGlass.rotation.y = -Math.PI / 2;
+            winGlass.position.set(7.01, 2.35, -1.5);
+            scene.add(winFrame, winGlass);
+
+            // Zone Floor Markers (Subtle Organized Mats for Each Area)
+            function addZoneMat(x, z, w, d, colorHex) {
+                const mat = new THREE.Mesh(
+                    new THREE.PlaneGeometry(w, d),
+                    new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.16 })
+                );
+                mat.rotation.x = -Math.PI / 2;
+                mat.position.set(x, 0.005, z);
+                scene.add(mat);
+            }
+            addZoneMat(-5.8, -2.6, 2.4, 2.4, 0x0284c7); // Sink Zone
+            addZoneMat(-0.3, -2.8, 3.0, 3.4, 0x14b8a6); // Patient Bed Zone
+            addZoneMat(3.3, -1.6, 3.2, 2.4, 0xf59e0b);  // Trolley & Sharps Zone
+            addZoneMat(2.6, 2.0, 2.4, 1.8, 0x6366f1);   // Chart Documentation Zone
+
+            // Hospital OSCE Station Signboard on Back Wall
+            const signCanvas = document.createElement('canvas');
+            signCanvas.width = 512;
+            signCanvas.height = 128;
+            const sCtx = signCanvas.getContext('2d');
+            sCtx.fillStyle = '#0f766e';
+            sCtx.fillRect(0, 0, 512, 128);
+            sCtx.strokeStyle = '#5eead4';
+            sCtx.lineWidth = 6;
+            sCtx.strokeRect(6, 6, 500, 116);
+            sCtx.fillStyle = '#ffffff';
+            sCtx.font = 'bold 32px Inter, sans-serif';
+            sCtx.textAlign = 'center';
+            sCtx.fillText('OSCE SKILLS LAB - BED 01', 256, 54);
+            sCtx.fillStyle = '#ccfbf1';
+            sCtx.font = 'bold 22px Inter, sans-serif';
+            sCtx.fillText('PATIENT: AMM MOHAMED', 256, 94);
+
+            const signTex = new THREE.CanvasTexture(signCanvas);
+            const signBoard = new THREE.Mesh(
+                new THREE.PlaneGeometry(2.8, 0.7),
+                new THREE.MeshBasicMaterial({ map: signTex })
+            );
+            signBoard.position.set(-0.4, 2.95, -5.38);
+            scene.add(signBoard);
+        }
+
+        function buildHospitalBedAndPatient() {
+            const bedGroup = new THREE.Group();
+            bedGroup.position.set(-0.4, 0, -2.8);
+
+            const frameMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6, roughness: 0.3 });
+            const whiteSteel = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+            const mattressMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.7 });
+
+            // Bed Base & Legs
+            const base = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.14, 2.45), frameMat);
+            base.position.y = 0.48;
+            base.castShadow = true;
+            bedGroup.add(base);
+
+            [[-0.64, -1.12], [0.64, -1.12], [-0.64, 1.12], [0.64, 1.12]].forEach(([x, z]) => {
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.48, 12), frameMat);
+                leg.position.set(x, 0.24, z);
+                bedGroup.add(leg);
+            });
+
+            // Headboard & Footboard
+            const headBoard = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.68, 0.08), whiteSteel);
+            headBoard.position.set(0, 0.84, -1.22);
+            headBoard.castShadow = true;
+            bedGroup.add(headBoard);
+
+            const footBoard = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.52, 0.08), whiteSteel);
+            footBoard.position.set(0, 0.74, 1.22);
+            footBoard.castShadow = true;
+            bedGroup.add(footBoard);
+
+            // Mattress & Pillow
+            const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.2, 2.32), mattressMat);
+            mattress.position.y = 0.64;
+            mattress.receiveShadow = true;
+            bedGroup.add(mattress);
+
+            const pillow = new THREE.Mesh(
+                new THREE.BoxGeometry(0.7, 0.13, 0.4),
+                new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 })
+            );
+            pillow.position.set(0, 0.78, -0.88);
+            bedGroup.add(pillow);
+
+            scene.add(bedGroup);
+
+            // === PATIENT "AMM MOHAMED" 3D MODEL (Segmented into Interactive Zones) ===
+            const skinMat = new THREE.MeshStandardMaterial({ color: 0xeab676, roughness: 0.6 });
+            const gownMat = new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.75 });
+            const blanketMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.85 });
+
+            // 1. Patient Head & Face (عم محمد - Interactive: Identification & Egyptian Chat)
+            const headGroup = new THREE.Group();
+            headGroup.position.set(-0.4, 0.96, -3.68);
+            const headSphere = new THREE.Mesh(new THREE.SphereGeometry(0.18, 24, 24), skinMat);
+            headSphere.castShadow = true;
+            headGroup.add(headSphere);
+
+            const hair = new THREE.Mesh(
+                new THREE.SphereGeometry(0.185, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.52),
+                new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9 }) // Salt & pepper hair for Amm Mohamed
+            );
+            hair.rotation.x = -0.35;
+            headGroup.add(hair);
+
+            // Friendly Mustache for Amm Mohamed
+            const mustache = new THREE.Mesh(
+                new THREE.BoxGeometry(0.09, 0.022, 0.025),
+                new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.9 })
+            );
+            mustache.position.set(0, -0.04, 0.175);
+            headGroup.add(mustache);
+
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+            const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), eyeMat);
+            leftEye.position.set(-0.055, 0.04, 0.165);
+            const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), eyeMat);
+            rightEye.position.set(0.055, 0.04, 0.165);
+            headGroup.add(leftEye, rightEye);
+
+            patientHead = headGroup;
+            scene.add(headGroup);
+            registerInteractive(headGroup, 'patient_head', 'عم محمد (التعريف وشرح الإجراء)', 'Amm Mohamed (Communication)');
+
+            // 2. Patient Torso & Blanket
+            const torsoGroup = new THREE.Group();
+            torsoGroup.position.set(-0.4, 0.84, -3.05);
+            patientChest = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.25, 0.72, 20), gownMat);
+            patientChest.rotation.x = Math.PI / 2;
+            patientChest.scale.set(1.25, 1, 0.72);
+            patientChest.castShadow = true;
+            torsoGroup.add(patientChest);
+
+            const blanket = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.24, 1.25), blanketMat);
+            blanket.position.set(0, -0.02, 0.76);
+            blanket.receiveShadow = true;
+            torsoGroup.add(blanket);
+            scene.add(torsoGroup);
+
+            // 3. Patient Right Arm (Interactive: Pulse, IV Cannula, Finger Prick)
+            const armGroup = new THREE.Group();
+            armGroup.position.set(0.08, 0.84, -3.05);
+            const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.064, 0.36, 16), gownMat);
+            upperArm.rotation.x = Math.PI / 2;
+            upperArm.position.z = -0.05;
+            const foreArm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.048, 0.38, 16), skinMat);
+            foreArm.rotation.x = Math.PI / 2;
+            foreArm.position.z = 0.29;
+            const hand = new THREE.Mesh(new THREE.SphereGeometry(0.064, 14, 14), skinMat);
+            hand.scale.set(0.85, 0.55, 1.35);
+            hand.position.z = 0.51;
+            armGroup.add(upperArm, foreArm, hand);
+            patientRightArm = armGroup;
+            scene.add(armGroup);
+            registerInteractive(armGroup, 'patient_arm', 'ذراع عم محمد (نبض / كانيولا / وخز)', 'Patient Arm & Hand');
+
+            // 4. Patient Upper-Outer Injection Site (Interactive: IM Injection Site)
+            const injSiteGroup = new THREE.Group();
+            injSiteGroup.position.set(0.08, 0.92, -2.52);
+            const siteMarker = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.15, 0.15, 0.12, 20),
+                new THREE.MeshStandardMaterial({ color: 0x14b8a6, transparent: true, opacity: 0.45 })
+            );
+            injSiteGroup.add(siteMarker);
+            scene.add(injSiteGroup);
+            registerInteractive(injSiteGroup, 'patient_injection', 'موضع الحقن العضلي (الربع العلوي الخارجي)', 'IM Injection Site');
+        }
+
+        function buildPrivacyCurtain() {
+            const curtainGroup = new THREE.Group();
+            curtainGroup.position.set(-1.65, 0, -2.8);
+
+            const rodMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.2 });
+            const topRod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 2.9, 12), rodMat);
+            topRod.rotation.x = Math.PI / 2;
+            topRod.position.y = 2.48;
+            curtainGroup.add(topRod);
+
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.48, 12), rodMat);
+            post.position.set(0, 1.24, -1.45);
+            curtainGroup.add(post);
+
+            const curtainGeo = new THREE.BoxGeometry(0.04, 2.18, 2.7);
+            const curtainMat = new THREE.MeshStandardMaterial({
+                color: 0x38bdf8,
+                roughness: 0.85,
+                transparent: true,
+                opacity: 0.9
+            });
+            curtainMesh = new THREE.Mesh(curtainGeo, curtainMat);
+            curtainMesh.position.set(0, 1.32, -1.2);
+            curtainMesh.scale.z = 0.18;
+            curtainMesh.castShadow = true;
+            curtainGroup.add(curtainMesh);
+
+            scene.add(curtainGroup);
+            registerInteractive(curtainGroup, 'curtain', 'ستارة الخصوصية', 'Privacy Curtain');
+        }
+
+        function buildHandwashingSink() {
+            const sinkGroup = new THREE.Group();
+            sinkGroup.position.set(-6.35, 0, -2.6);
+
+            const ceramicMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0.05 });
+            const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.15 });
+
+            const pedestal = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.82, 0.48), ceramicMat);
+            pedestal.position.y = 0.41;
+            pedestal.castShadow = true;
+            sinkGroup.add(pedestal);
+
+            const basin = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.18, 0.95), ceramicMat);
+            basin.position.set(0.08, 0.88, 0);
+            basin.castShadow = true;
+            sinkGroup.add(basin);
+
+            const drain = new THREE.Mesh(
+                new THREE.BoxGeometry(0.56, 0.04, 0.68),
+                new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.3 })
+            );
+            drain.position.set(0.1, 0.96, 0);
+            sinkGroup.add(drain);
+
+            const faucetBase = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.25, 12), chromeMat);
+            faucetBase.position.set(-0.22, 1.08, 0);
+            const faucetSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.24, 12), chromeMat);
+            faucetSpout.rotation.z = Math.PI / 2.3;
+            faucetSpout.position.set(-0.11, 1.2, 0);
+            sinkGroup.add(faucetBase, faucetSpout);
+
+            const dispenser = new THREE.Mesh(
+                new THREE.BoxGeometry(0.15, 0.28, 0.15),
+                new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.3 })
+            );
+            dispenser.position.set(-0.28, 1.38, -0.42);
+            sinkGroup.add(dispenser);
+
+            const dropGeo = new THREE.SphereGeometry(0.018, 8, 8);
+            const dropMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+            for (let i = 0; i < 10; i++) {
+                const drop = new THREE.Mesh(dropGeo, dropMat);
+                drop.position.set(0.0, 1.15 - i * 0.02, 0);
+                drop.visible = false;
+                sinkGroup.add(drop);
+                waterParticles.push(drop);
+            }
+
+            scene.add(sinkGroup);
+            registerInteractive(sinkGroup, 'sink', 'حوض غسل وتطهير اليدين', 'Handwashing & Sanitizer Sink');
+        }
+
+        function buildVitalSignsMonitor() {
+            const monGroup = new THREE.Group();
+            monGroup.position.set(-2.15, 0, -4.45);
+
+            const standMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.3 });
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.35, 0.06, 20), standMat);
+            base.position.y = 0.03;
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.55, 12), standMat);
+            pole.position.y = 0.8;
+            monGroup.add(base, pole);
+
+            const casing = new THREE.Mesh(
+                new THREE.BoxGeometry(0.76, 0.56, 0.22),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 })
+            );
+            casing.position.y = 1.62;
+            casing.rotation.y = 0.25;
+            casing.castShadow = true;
+            monGroup.add(casing);
+
+            monitorCanvas = document.createElement('canvas');
+            monitorCanvas.width = 512;
+            monitorCanvas.height = 384;
+            monitorCtx = monitorCanvas.getContext('2d');
+            monitorTexture = new THREE.CanvasTexture(monitorCanvas);
+            updateMonitorCanvas();
+
+            const screenMesh = new THREE.Mesh(
+                new THREE.PlaneGeometry(0.68, 0.48),
+                new THREE.MeshBasicMaterial({ map: monitorTexture })
+            );
+            screenMesh.position.set(0.028, 1.62, 0.112);
+            screenMesh.rotation.y = 0.25;
+            monGroup.add(screenMesh);
+
+            scene.add(monGroup);
+        }
+
+        function updateMonitorCanvas() {
+            if (!monitorCtx) return;
+            const ctx = monitorCtx;
+            ctx.fillStyle = '#020617';
+            ctx.fillRect(0, 0, 512, 384);
+
+            ctx.strokeStyle = '#0f292e';
+            ctx.lineWidth = 1;
+            for (let x = 0; x < 512; x += 32) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 384); ctx.stroke();
+            }
+            for (let y = 0; y < 384; y += 32) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+            }
+
+            ctx.strokeStyle = '#22c55e';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            for (let x = 16; x < 340; x += 4) {
+                const t = (x + ecgPhase) % 90;
+                let y = 78;
+                if (t > 20 && t < 26) y = 66;
+                else if (t >= 30 && t < 34) y = 26;
+                else if (t >= 34 && t < 38) y = 104;
+                else if (t > 48 && t < 60) y = 62;
+                if (x === 16) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            ctx.fillStyle = '#22c55e';
+            ctx.font = 'bold 20px Inter, sans-serif';
+            ctx.fillText('HR (bpm)', 360, 40);
+            ctx.font = 'bold 54px Inter, sans-serif';
+            ctx.fillText(monitorReadings.hr, 360, 95);
+
+            ctx.fillStyle = '#38bdf8';
+            ctx.font = 'bold 20px Inter, sans-serif';
+            ctx.fillText('NIBP (mmHg)', 24, 175);
+            ctx.font = 'bold 46px Inter, sans-serif';
+            ctx.fillText(monitorReadings.bp, 24, 226);
+
+            ctx.fillStyle = '#fbbf24';
+            ctx.font = 'bold 20px Inter, sans-serif';
+            ctx.fillText('TEMP (°C)', 320, 175);
+            ctx.font = 'bold 46px Inter, sans-serif';
+            ctx.fillText(monitorReadings.temp, 320, 226);
+
+            ctx.fillStyle = '#c084fc';
+            ctx.font = 'bold 18px Inter, sans-serif';
+            ctx.fillText('RESP: ' + monitorReadings.resp + ' /min', 24, 305);
+
+            ctx.fillStyle = '#f43f5e';
+            ctx.fillText('RBS: ' + monitorReadings.rbs + ' mg/dL', 260, 305);
+
+            if (monitorTexture) monitorTexture.needsUpdate = true;
+        }
+
+        // === PROCEDURAL CLINICAL TEXTURES FOR REALISTIC 3D PROPS ===
+        function createLabelTexture(width, height, drawFn) {
+            const c = document.createElement('canvas');
+            c.width = width;
+            c.height = height;
+            const ctx = c.getContext('2d');
+            drawFn(ctx, width, height);
+            const tex = new THREE.CanvasTexture(c);
+            tex.anisotropy = 4;
+            return tex;
+        }
+
+        function createGlovesBoxTexture() {
+            return createLabelTexture(256, 128, (ctx, w, h) => {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, w, h);
+                ctx.fillStyle = '#0d9488';
+                ctx.fillRect(0, 0, w, 46);
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 20px Inter, sans-serif';
+                ctx.fillText('NITRILE GLOVES', 18, 30);
+                ctx.fillStyle = '#0f172a';
+                ctx.font = 'bold 16px Inter, sans-serif';
+                ctx.fillText('POWDER-FREE • STERILE', 18, 76);
+                ctx.fillStyle = '#0284c7';
+                ctx.font = 'bold 18px Inter, sans-serif';
+                ctx.fillText('SIZE: MEDIUM (100 PCS)', 18, 106);
+            });
+        }
+
+        function createLcdScreenTexture(valueText, unitText, bg = '#cbd5e1') {
+            return createLabelTexture(256, 128, (ctx, w, h) => {
+                ctx.fillStyle = bg;
+                ctx.fillRect(0, 0, w, h);
+                ctx.strokeStyle = '#334155';
+                ctx.lineWidth = 8;
+                ctx.strokeRect(4, 4, w - 8, h - 8);
+                ctx.fillStyle = '#0f172a';
+                ctx.font = 'bold 54px Inter, sans-serif';
+                ctx.fillText(valueText, 24, 78);
+                ctx.font = 'bold 22px Inter, sans-serif';
+                ctx.fillText(unitText, 24, 110);
+            });
+        }
+
+        function createBPGaugeTexture() {
+            return createLabelTexture(256, 256, (ctx, w, h) => {
+                const cx = w / 2, cy = h / 2, r = 112;
+                ctx.fillStyle = '#f8fafc';
+                ctx.beginPath();
+                ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#0f172a';
+                ctx.lineWidth = 6;
+                ctx.stroke();
+
+                for (let i = 0; i <= 24; i++) {
+                    const ang = (Math.PI * 0.75) + (i / 24) * (Math.PI * 1.5);
+                    const inner = i % 4 === 0 ? r - 24 : r - 14;
+                    ctx.beginPath();
+                    ctx.moveTo(cx + Math.cos(ang) * inner, cy + Math.sin(ang) * inner);
+                    ctx.lineTo(cx + Math.cos(ang) * (r - 6), cy + Math.sin(ang) * (r - 6));
+                    ctx.lineWidth = i % 4 === 0 ? 4 : 2;
+                    ctx.strokeStyle = i >= 16 ? '#dc2626' : '#1e293b';
+                    ctx.stroke();
+                }
+
+                ctx.fillStyle = '#0f172a';
+                ctx.font = 'bold 18px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('mmHg', cx, cy + 52);
+
+                ctx.strokeStyle = '#dc2626';
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.moveTo(cx, cy);
+                ctx.lineTo(cx - 18, cy - 72);
+                ctx.stroke();
+
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        function createSalineLabelTexture() {
+            return createLabelTexture(256, 128, (ctx, w, h) => {
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillRect(0, 0, w, h);
+                ctx.fillStyle = '#0284c7';
+                ctx.fillRect(0, 0, w, 36);
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 18px Inter, sans-serif';
+                ctx.fillText('0.9% NaCl INJECTION', 16, 24);
+                ctx.fillStyle = '#0f172a';
+                ctx.font = 'bold 22px Inter, sans-serif';
+                ctx.fillText('NORMAL SALINE', 16, 72);
+                ctx.fillStyle = '#475569';
+                ctx.font = 'bold 16px Inter, sans-serif';
+                ctx.fillText('STERILE • 100 mL', 16, 104);
+            });
+        }
+
+        function createSharpsLabelTexture() {
+            return createLabelTexture(256, 256, (ctx, w, h) => {
+                ctx.fillStyle = '#facc15';
+                ctx.fillRect(0, 0, w, h);
+                ctx.fillStyle = '#dc2626';
+                ctx.fillRect(16, 18, w - 32, 54);
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 26px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('BIOHAZARD', w / 2, 54);
+
+                ctx.strokeStyle = '#0f172a';
+                ctx.lineWidth = 8;
+                ctx.beginPath();
+                ctx.moveTo(w / 2, 92);
+                ctx.lineTo(w / 2 + 52, 178);
+                ctx.lineTo(w / 2 - 52, 178);
+                ctx.closePath();
+                ctx.stroke();
+
+                ctx.fillStyle = '#0f172a';
+                ctx.font = 'bold 42px Inter, sans-serif';
+                ctx.fillText('!', w / 2, 166);
+                ctx.font = 'bold 22px Inter, sans-serif';
+                ctx.fillText('SHARPS ONLY', w / 2, 222);
+            });
+        }
+
+        function createChartPaperTexture() {
+            return createLabelTexture(256, 340, (ctx, w, h) => {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, w, h);
+                ctx.fillStyle = '#0d9488';
+                ctx.fillRect(14, 14, w - 28, 34);
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 15px Inter, sans-serif';
+                ctx.fillText('NURSING OSCE CHART', 24, 36);
+
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 2;
+                for (let y = 72; y < h - 20; y += 24) {
+                    ctx.beginPath();
+                    ctx.moveTo(16, y);
+                    ctx.lineTo(w - 16, y);
+                    ctx.stroke();
+                }
+                ctx.fillStyle = '#334155';
+                ctx.font = 'bold 12px Inter, sans-serif';
+                ctx.fillText('PATIENT: BED 01', 20, 66);
+                ctx.fillText('VITALS / MEDICATION LOG:', 20, 114);
+            });
+        }
+
+        // === REUSABLE DETAILED 3D MEDICAL TOOL BUILDERS ===
+        function createRealisticSyringeMesh(scale = 1) {
+            const g = new THREE.Group();
+            const barrel = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.022, 0.022, 0.16, 16),
+                new THREE.MeshStandardMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.72, roughness: 0.15 })
+            );
+            barrel.castShadow = true;
+            g.add(barrel);
+
+            const flange = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.036, 0.036, 0.008, 16),
+                new THREE.MeshStandardMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.85 })
+            );
+            flange.position.y = 0.08;
+            g.add(flange);
+
+            const stopper = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.02, 0.02, 0.018, 14),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 })
+            );
+            stopper.position.y = 0.02;
+            g.add(stopper);
+
+            const rod = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.007, 0.007, 0.11, 10),
+                new THREE.MeshStandardMaterial({ color: 0xffffff })
+            );
+            rod.position.y = 0.085;
+            g.add(rod);
+
+            const thumbCap = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.028, 0.028, 0.008, 16),
+                new THREE.MeshStandardMaterial({ color: 0xffffff })
+            );
+            thumbCap.position.y = 0.14;
+            g.add(thumbCap);
+
+            const hub = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.011, 0.014, 0.026, 12),
+                new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3 })
+            );
+            hub.position.y = -0.092;
+            g.add(hub);
+
+            const needle = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.0022, 0.003, 0.085, 8),
+                new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.95, roughness: 0.1 })
+            );
+            needle.position.y = -0.145;
+            g.add(needle);
+
+            g.scale.setScalar(scale);
+            return g;
+        }
+
+        function createRealisticThermometerMesh(scale = 1) {
+            const g = new THREE.Group();
+            const body = new THREE.Mesh(
+                new THREE.BoxGeometry(0.21, 0.024, 0.036),
+                new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25 })
+            );
+            body.castShadow = true;
+            g.add(body);
+
+            const neck = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.009, 0.015, 0.06, 12),
+                new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.25 })
+            );
+            neck.rotation.z = Math.PI / 2;
+            neck.position.x = 0.13;
+            g.add(neck);
+
+            const metalTip = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.006, 0.008, 0.028, 12),
+                new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.15 })
+            );
+            metalTip.rotation.z = Math.PI / 2;
+            metalTip.position.x = 0.172;
+            g.add(metalTip);
+
+            const lcd = new THREE.Mesh(
+                new THREE.PlaneGeometry(0.085, 0.024),
+                new THREE.MeshBasicMaterial({ map: createLcdScreenTexture('37.0', '°C') })
+            );
+            lcd.rotation.x = -Math.PI / 2;
+            lcd.position.set(0.01, 0.013, 0);
+            g.add(lcd);
+
+            const btn = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.009, 0.009, 0.006, 12),
+                new THREE.MeshStandardMaterial({ color: 0x0d9488 })
+            );
+            btn.position.set(-0.065, 0.013, 0);
+            g.add(btn);
+
+            g.scale.setScalar(scale);
+            return g;
+        }
+
+        function createRealisticCannulaMesh(scale = 1) {
+            const g = new THREE.Group();
+            const pinkMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.35 });
+            const wings = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.005, 0.032), pinkMat);
+            g.add(wings);
+
+            const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.055, 12), pinkMat);
+            hub.rotation.x = Math.PI / 2;
+            g.add(hub);
+
+            const portCap = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.022, 12), pinkMat);
+            portCap.position.set(0, 0.015, -0.005);
+            g.add(portCap);
+
+            const chamber = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.009, 0.009, 0.035, 12),
+                new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 })
+            );
+            chamber.rotation.x = Math.PI / 2;
+            chamber.position.z = -0.042;
+            g.add(chamber);
+
+            const sheath = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.004, 0.005, 0.065, 10),
+                new THREE.MeshStandardMaterial({ color: 0xfbcfe8, transparent: true, opacity: 0.85 })
+            );
+            sheath.rotation.x = Math.PI / 2;
+            sheath.position.z = 0.058;
+            g.add(sheath);
+
+            const tip = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.0018, 0.0022, 0.02, 8),
+                new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9 })
+            );
+            tip.rotation.x = Math.PI / 2;
+            tip.position.z = 0.098;
+            g.add(tip);
+
+            g.scale.setScalar(scale);
+            return g;
+        }
+
+        function createRealisticGlucometerMesh(scale = 1) {
+            const g = new THREE.Group();
+            const body = new THREE.Mesh(
+                new THREE.BoxGeometry(0.11, 0.026, 0.17),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35 })
+            );
+            body.castShadow = true;
+            g.add(body);
+
+            const trim = new THREE.Mesh(
+                new THREE.BoxGeometry(0.118, 0.016, 0.13),
+                new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.4 })
+            );
+            g.add(trim);
+
+            const screen = new THREE.Mesh(
+                new THREE.PlaneGeometry(0.078, 0.075),
+                new THREE.MeshBasicMaterial({ map: createLcdScreenTexture('104', 'mg/dL', '#d1fae5') })
+            );
+            screen.rotation.x = -Math.PI / 2;
+            screen.position.set(0, 0.014, -0.022);
+            g.add(screen);
+
+            const btnMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8 });
+            const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.006, 12), btnMat);
+            b1.position.set(-0.022, 0.014, 0.042);
+            const b2 = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.006, 12), btnMat);
+            b2.position.set(0.022, 0.014, 0.042);
+            g.add(b1, b2);
+
+            const strip = new THREE.Mesh(
+                new THREE.BoxGeometry(0.018, 0.003, 0.055),
+                new THREE.MeshStandardMaterial({ color: 0xffffff })
+            );
+            strip.position.set(0, 0.002, 0.105);
+            const stripTip = new THREE.Mesh(
+                new THREE.BoxGeometry(0.018, 0.0035, 0.012),
+                new THREE.MeshStandardMaterial({ color: 0x0284c7 })
+            );
+            stripTip.position.set(0, 0.002, 0.128);
+            g.add(strip, stripTip);
+
+            g.scale.setScalar(scale);
+            return g;
+        }
+
+        function buildMedicalTrolley() {
+            const trolleyGroup = new THREE.Group();
+            trolleyGroup.position.set(3.1, 0, -1.6);
+
+            const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.78, roughness: 0.22 });
+            const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+
+            // Extra-wide Organized Medical Trolley (1.68m x 0.94m)
+            const topTray = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.045, 0.94), steelMat);
+            topTray.position.y = 0.88;
+            topTray.castShadow = true;
+            topTray.receiveShadow = true;
+            trolleyGroup.add(topTray);
+
+            const railF = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1.68, 8), steelMat);
+            railF.rotation.z = Math.PI / 2;
+            railF.position.set(0, 0.94, 0.46);
+            const railB = railF.clone();
+            railB.position.z = -0.46;
+            const railL = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.94, 8), steelMat);
+            railL.rotation.x = Math.PI / 2;
+            railL.position.set(-0.83, 0.94, 0);
+            const railR = railL.clone();
+            railR.position.x = 0.83;
+            trolleyGroup.add(railF, railB, railL, railR);
+
+            // Neat Organizer Divider Strips on Top Tray
+            const dividerMat = new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.4 });
+            const divH = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.015, 0.015), dividerMat);
+            divH.position.set(0, 0.908, 0);
+            const divV1 = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.015, 0.44), dividerMat);
+            divV1.position.set(-0.28, 0.908, -0.22);
+            const divV2 = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.015, 0.44), dividerMat);
+            divV2.position.set(0.28, 0.908, -0.22);
+            const divV3 = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.015, 0.44), dividerMat);
+            divV3.position.set(0, 0.908, 0.22);
+            trolleyGroup.add(divH, divV1, divV2, divV3);
+
+            const botTray = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.04, 0.94), steelMat);
+            botTray.position.y = 0.32;
+            trolleyGroup.add(botTray);
+
+            [[-0.78, -0.42], [0.78, -0.42], [-0.78, 0.42], [0.78, 0.42]].forEach(([x, z]) => {
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.84, 10), steelMat);
+                leg.position.set(x, 0.48, z);
+                trolleyGroup.add(leg);
+
+                const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 14), wheelMat);
+                wheel.rotation.z = Math.PI / 2;
+                wheel.position.set(x, 0.045, z);
+                trolleyGroup.add(wheel);
+            });
+
+            scene.add(trolleyGroup);
+
+            // 1. Gloves Box + Kidney Dish + 3ml Syringe + Alcohol Swab (Back-Left Compartment)
+            const glovesGroup = new THREE.Group();
+            glovesGroup.position.set(2.55, 0.905, -1.82);
+
+            const boxMat = new THREE.MeshStandardMaterial({ map: createGlovesBoxTexture(), roughness: 0.45 });
+            const glovesBox = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.11, 0.14), boxMat);
+            glovesBox.position.set(-0.08, 0.055, -0.05);
+            glovesBox.castShadow = true;
+            glovesGroup.add(glovesBox);
+
+            const slot = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.035, 0.035, 0.005, 16),
+                new THREE.MeshBasicMaterial({ color: 0x0f172a })
+            );
+            slot.scale.set(1.8, 1, 0.7);
+            slot.position.set(-0.08, 0.111, -0.05);
+            glovesGroup.add(slot);
+
+            const pulledGlove = new THREE.Mesh(
+                new THREE.SphereGeometry(0.036, 14, 12),
+                new THREE.MeshStandardMaterial({ color: 0x2dd4bf, roughness: 0.6 })
+            );
+            pulledGlove.scale.set(1.3, 0.85, 0.65);
+            pulledGlove.position.set(-0.07, 0.128, -0.05);
+            glovesGroup.add(pulledGlove);
+
+            const kidneyDish = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.11, 0.085, 0.032, 20),
+                steelMat
+            );
+            kidneyDish.scale.set(1.25, 1, 0.68);
+            kidneyDish.position.set(0.06, 0.016, 0.08);
+            glovesGroup.add(kidneyDish);
+
+            const syringe = createRealisticSyringeMesh(1.05);
+            syringe.rotation.set(Math.PI / 2, 0, 0.35);
+            syringe.position.set(0.05, 0.038, 0.07);
+            glovesGroup.add(syringe);
+
+            const swabPacket = new THREE.Mesh(
+                new THREE.BoxGeometry(0.055, 0.008, 0.055),
+                new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3 })
+            );
+            swabPacket.position.set(0.14, 0.034, 0.10);
+            glovesGroup.add(swabPacket);
+
+            scene.add(glovesGroup);
+            registerInteractive(glovesGroup, 'trolley_gloves', 'علبة الجوانتي والسرنجة والكحول', 'Gloves Box & 3ml Syringe');
+
+            // 2. Digital Clinical Thermometer (Back-Center Compartment)
+            const thermoGroup = new THREE.Group();
+            thermoGroup.position.set(3.10, 0.905, -1.82);
+
+            const cleanPad = new THREE.Mesh(
+                new THREE.BoxGeometry(0.32, 0.006, 0.18),
+                new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.8 })
+            );
+            cleanPad.position.y = 0.003;
+            thermoGroup.add(cleanPad);
+
+            const thermo = createRealisticThermometerMesh(1.3);
+            thermo.position.set(0, 0.022, 0);
+            thermo.rotation.y = 0.25;
+            thermoGroup.add(thermo);
+
+            scene.add(thermoGroup);
+            registerInteractive(thermoGroup, 'trolley_thermometer', 'الترمومتر الطبي الديجيتال', 'Digital Clinical Thermometer');
+
+            // 3. BP Sphygmomanometer & Stethoscope (Back-Right Compartment)
+            const bpGroup = new THREE.Group();
+            bpGroup.position.set(3.62, 0.905, -1.82);
+
+            const cuff = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.075, 0.075, 0.14, 20),
+                new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.75 })
+            );
+            cuff.rotation.z = Math.PI / 2;
+            cuff.scale.set(0.75, 1, 1.15);
+            cuff.position.set(-0.05, 0.056, -0.02);
+            cuff.castShadow = true;
+            bpGroup.add(cuff);
+
+            const gaugeCase = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.052, 0.052, 0.022, 24),
+                steelMat
+            );
+            gaugeCase.rotation.x = -0.35;
+            gaugeCase.position.set(-0.08, 0.06, 0.11);
+            bpGroup.add(gaugeCase);
+
+            const gaugeFace = new THREE.Mesh(
+                new THREE.CircleGeometry(0.046, 24),
+                new THREE.MeshBasicMaterial({ map: createBPGaugeTexture() })
+            );
+            gaugeFace.rotation.x = -Math.PI / 2 - 0.35;
+            gaugeFace.position.set(-0.08, 0.072, 0.114);
+            bpGroup.add(gaugeFace);
+
+            const bulb = new THREE.Mesh(
+                new THREE.SphereGeometry(0.036, 16, 16),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.65 })
+            );
+            bulb.scale.set(1.45, 0.85, 0.85);
+            bulb.position.set(0.06, 0.032, 0.11);
+            bpGroup.add(bulb);
+
+            const valve = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.01, 0.01, 0.028, 12),
+                steelMat
+            );
+            valve.rotation.z = Math.PI / 2;
+            valve.position.set(0.005, 0.032, 0.11);
+            bpGroup.add(valve);
+
+            const bpCurve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(-0.05, 0.03, 0.04),
+                new THREE.Vector3(-0.08, 0.025, 0.10),
+                new THREE.Vector3(0.0, 0.025, 0.11)
+            ]);
+            const bpTube = new THREE.Mesh(
+                new THREE.TubeGeometry(bpCurve, 16, 0.006, 8, false),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b })
+            );
+            bpGroup.add(bpTube);
+
+            const chestpiece = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.034, 0.038, 0.018, 20),
+                steelMat
+            );
+            chestpiece.position.set(0.11, 0.012, -0.05);
+            bpGroup.add(chestpiece);
+
+            const stethoCurve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(0.11, 0.014, -0.05),
+                new THREE.Vector3(0.14, 0.014, 0.02),
+                new THREE.Vector3(0.09, 0.014, 0.06)
+            ]);
+            const stethoTube = new THREE.Mesh(
+                new THREE.TubeGeometry(stethoCurve, 16, 0.0065, 8, false),
+                new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.4 })
+            );
+            bpGroup.add(stethoTube);
+
+            scene.add(bpGroup);
+            registerInteractive(bpGroup, 'trolley_bp', 'جهاز قياس الضغط والسماعة الطبية', 'BP Sphygmomanometer & Stethoscope');
+
+            // 4. IV Cannula, Saline Bottle, Tape & Gauze (Front-Left Compartment)
+            const dressGroup = new THREE.Group();
+            dressGroup.position.set(2.68, 0.905, -1.36);
+
+            const cannula = createRealisticCannulaMesh(1.38);
+            cannula.position.set(-0.12, 0.018, -0.03);
+            cannula.rotation.y = 0.45;
+            dressGroup.add(cannula);
+
+            const tapeRoll = new THREE.Mesh(
+                new THREE.TorusGeometry(0.036, 0.014, 12, 24),
+                new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 })
+            );
+            tapeRoll.rotation.x = Math.PI / 2;
+            tapeRoll.position.set(0.03, 0.015, -0.04);
+            dressGroup.add(tapeRoll);
+
+            const salineBottle = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.038, 0.038, 0.115, 18),
+                new THREE.MeshStandardMaterial({ map: createSalineLabelTexture(), roughness: 0.3 })
+            );
+            salineBottle.position.set(0.16, 0.058, 0.02);
+            salineBottle.castShadow = true;
+            dressGroup.add(salineBottle);
+
+            const salineCap = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.014, 0.018, 0.025, 14),
+                new THREE.MeshStandardMaterial({ color: 0x0284c7 })
+            );
+            salineCap.position.set(0.16, 0.126, 0.02);
+            dressGroup.add(salineCap);
+
+            const gauze = new THREE.Mesh(
+                new THREE.BoxGeometry(0.12, 0.018, 0.11),
+                new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.95 })
+            );
+            gauze.position.set(-0.02, 0.009, 0.08);
+            dressGroup.add(gauze);
+
+            scene.add(dressGroup);
+            registerInteractive(dressGroup, 'trolley_dressing', 'الكانيولا ومحلول الملح وبلاستر التثبيت', 'IV Cannula, Saline & Plaster');
+
+            // 5. Digital Glucometer, Test Strips, Lancet Pen & Cotton (Front-Right Compartment)
+            const glucoGroup = new THREE.Group();
+            glucoGroup.position.set(3.48, 0.905, -1.36);
+
+            const meter = createRealisticGlucometerMesh(1.22);
+            meter.position.set(-0.08, 0.016, 0);
+            meter.rotation.y = -0.25;
+            glucoGroup.add(meter);
+
+            const stripVial = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.022, 0.022, 0.072, 16),
+                new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 })
+            );
+            stripVial.position.set(0.11, 0.036, -0.05);
+            const vialCap = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.024, 0.024, 0.014, 16),
+                new THREE.MeshStandardMaterial({ color: 0x0d9488 })
+            );
+            vialCap.position.set(0.11, 0.076, -0.05);
+            glucoGroup.add(stripVial, vialCap);
+
+            const lancetPen = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.009, 0.011, 0.13, 12),
+                new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3 })
+            );
+            lancetPen.rotation.z = Math.PI / 2;
+            lancetPen.rotation.y = 0.2;
+            lancetPen.position.set(0.10, 0.012, 0.03);
+            glucoGroup.add(lancetPen);
+
+            const cottonMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1.0 });
+            [[0.08, 0.10], [0.125, 0.09], [0.105, 0.12]].forEach(([cx, cz]) => {
+                const ball = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 12), cottonMat);
+                ball.position.set(cx, 0.016, cz);
+                glucoGroup.add(ball);
+            });
+
+            scene.add(glucoGroup);
+            registerInteractive(glucoGroup, 'trolley_glucometer', 'جهاز قياس السكر والشكاكة والقطن', 'Glucometer, Lancet & Cotton');
+        }
+
+        function buildSharpsBox() {
+            const sharpsGroup = new THREE.Group();
+            sharpsGroup.position.set(4.55, 0.56, -1.6);
+
+            // Dedicated Stand Pole for Sharps Container
+            const standPole = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.035, 0.14, 0.56, 14),
+                new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.3 })
+            );
+            standPole.position.y = -0.28;
+            sharpsGroup.add(standPole);
+
+            const box = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.17, 0.145, 0.38, 4),
+                new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 })
+            );
+            box.rotation.y = Math.PI / 4;
+            box.castShadow = true;
+            sharpsGroup.add(box);
+
+            const label = new THREE.Mesh(
+                new THREE.PlaneGeometry(0.18, 0.19),
+                new THREE.MeshBasicMaterial({ map: createSharpsLabelTexture() })
+            );
+            label.position.set(0, 0.01, 0.112);
+            sharpsGroup.add(label);
+
+            const lid = new THREE.Mesh(
+                new THREE.BoxGeometry(0.26, 0.045, 0.26),
+                new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 })
+            );
+            lid.position.y = 0.20;
+            sharpsGroup.add(lid);
+
+            const chute = new THREE.Mesh(
+                new THREE.BoxGeometry(0.11, 0.04, 0.09),
+                new THREE.MeshStandardMaterial({ color: 0xfef2f2, transparent: true, opacity: 0.85 })
+            );
+            chute.position.y = 0.23;
+            sharpsGroup.add(chute);
+
+            scene.add(sharpsGroup);
+            registerInteractive(sharpsGroup, 'sharps_box', 'صندوق الأمان للسنون والشكاكات', 'Sharps Safety Container');
+        }
+
+        function buildPatientChartStation() {
+            const chartGroup = new THREE.Group();
+            chartGroup.position.set(2.8, 0, 2.0);
+
+            // Dedicated Nursing Documentation Desk
+            const deskMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+            const legMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.3 });
+
+            const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.05, 0.75), deskMat);
+            deskTop.position.y = 0.78;
+            deskTop.castShadow = true;
+            deskTop.receiveShadow = true;
+            chartGroup.add(deskTop);
+
+            [[-0.5, -0.3], [0.5, -0.3], [-0.5, 0.3], [0.5, 0.3]].forEach(([x, z]) => {
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.78, 10), legMat);
+                leg.position.set(x, 0.39, z);
+                chartGroup.add(leg);
+            });
+
+            // Clipboard & Patient Chart on Desk
+            const boardGroup = new THREE.Group();
+            boardGroup.position.set(-0.1, 0.82, 0);
+            boardGroup.rotation.y = -0.3;
+
+            const board = new THREE.Mesh(
+                new THREE.BoxGeometry(0.34, 0.018, 0.44),
+                new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.45 })
+            );
+            board.castShadow = true;
+            boardGroup.add(board);
+
+            const metalClip = new THREE.Mesh(
+                new THREE.BoxGeometry(0.14, 0.025, 0.045),
+                new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 })
+            );
+            metalClip.position.set(0, 0.018, -0.185);
+            boardGroup.add(metalClip);
+
+            const paper = new THREE.Mesh(
+                new THREE.BoxGeometry(0.28, 0.006, 0.36),
+                new THREE.MeshStandardMaterial({ map: createChartPaperTexture(), roughness: 0.8 })
+            );
+            paper.position.set(0, 0.011, 0.015);
+            boardGroup.add(paper);
+
+            const penBody = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.007, 0.007, 0.18, 10),
+                new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3 })
+            );
+            penBody.rotation.z = Math.PI / 2;
+            penBody.rotation.y = 0.42;
+            penBody.position.set(0.05, 0.02, 0.06);
+            boardGroup.add(penBody);
+
+            chartGroup.add(boardGroup);
+            scene.add(chartGroup);
+            registerInteractive(chartGroup, 'patient_chart', 'مكتب وملف عم محمد (للتوثيق)', 'Patient Medical Chart & Desk');
+        }
+
+        // === BUILD PLAYABLE 3D NURSE AVATAR ===
+        function buildNurseAvatar() {
+            nursePlayer = new THREE.Group();
+            nursePlayer.position.set(0.0, 0, 2.6);
+            nursePlayer.rotation.y = Math.PI;
+
+            const scrubsMat = new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.65 });
+            const pantsMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.7 });
+            const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+            const skinMat = new THREE.MeshStandardMaterial({ color: 0xeab676, roughness: 0.6 });
+            const hairMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+            const stethoMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 });
+
+            // Legs & Medical Clogs
+            function createLeg(xOffset) {
+                const pivot = new THREE.Group();
+                pivot.position.set(xOffset, 0.76, 0);
+                const legMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.072, 0.68, 14), pantsMat);
+                legMesh.position.y = -0.34;
+                legMesh.castShadow = true;
+                const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.08, 0.24), shoeMat);
+                shoe.position.set(0, -0.72, 0.04);
+                shoe.castShadow = true;
+                pivot.add(legMesh, shoe);
+                return pivot;
+            }
+            nurseParts.leftLeg = createLeg(-0.11);
+            nurseParts.rightLeg = createLeg(0.11);
+            nursePlayer.add(nurseParts.leftLeg, nurseParts.rightLeg);
+
+            // Scrub Top Torso & Clinical ID Badge
+            const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.17, 0.62, 18), scrubsMat);
+            torso.scale.set(1.18, 1, 0.78);
+            torso.position.y = 1.07;
+            torso.castShadow = true;
+            nursePlayer.add(torso);
+
+            const idBadge = new THREE.Mesh(
+                new THREE.BoxGeometry(0.075, 0.095, 0.01),
+                new THREE.MeshBasicMaterial({ color: 0xffffff })
+            );
+            idBadge.position.set(-0.11, 1.22, 0.145);
+            nursePlayer.add(idBadge);
+
+            // Stethoscope Around Neck
+            const stethoArc = new THREE.Mesh(
+                new THREE.TorusGeometry(0.13, 0.014, 10, 24, Math.PI * 1.25),
+                stethoMat
+            );
+            stethoArc.rotation.x = Math.PI / 2.3;
+            stethoArc.rotation.z = -Math.PI * 0.12;
+            stethoArc.position.set(0, 1.32, 0.05);
+            nursePlayer.add(stethoArc);
+
+            const stethoBell = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.024, 0.024, 0.012, 16),
+                new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 })
+            );
+            stethoBell.rotation.x = Math.PI / 2;
+            stethoBell.position.set(0.09, 1.16, 0.155);
+            nursePlayer.add(stethoBell);
+
+            // Arms
+            function createArm(xOffset) {
+                const pivot = new THREE.Group();
+                pivot.position.set(xOffset, 1.29, 0);
+                const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.065, 0.22, 12), scrubsMat);
+                sleeve.position.y = -0.11;
+                sleeve.castShadow = true;
+                const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.048, 0.28, 12), skinMat);
+                forearm.position.y = -0.34;
+                forearm.castShadow = true;
+                const hand = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 12), skinMat);
+                hand.position.y = -0.49;
+                pivot.add(sleeve, forearm, hand);
+                return pivot;
+            }
+            nurseParts.leftArm = createArm(-0.26);
+            nurseParts.rightArm = createArm(0.26);
+            nursePlayer.add(nurseParts.leftArm, nurseParts.rightArm);
+
+            // Head & Face
+            const headGroup = new THREE.Group();
+            headGroup.position.set(0, 1.52, 0);
+            const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.155, 22, 22), skinMat);
+            headMesh.castShadow = true;
+            const hairCap = new THREE.Mesh(
+                new THREE.SphereGeometry(0.162, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.55),
+                hairMat
+            );
+            hairCap.rotation.x = -0.25;
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+            const eL = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), eyeMat);
+            eL.position.set(-0.05, 0.02, 0.142);
+            const eR = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), eyeMat);
+            eR.position.set(0.05, 0.02, 0.142);
+            headGroup.add(headMesh, hairCap, eL, eR);
+            nurseParts.head = headGroup;
+            nursePlayer.add(headGroup);
+
+            // Floor Indicator Ring
+            const baseRing = new THREE.Mesh(
+                new THREE.RingGeometry(0.24, 0.30, 28),
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
+            );
+            baseRing.rotation.x = -Math.PI / 2;
+            baseRing.position.y = 0.01;
+            nursePlayer.add(baseRing);
+
+            scene.add(nursePlayer);
+        }
+
+        function setupCharacterControls() {
+            window.addEventListener('keydown', (e) => {
+                if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+                keysPressed[e.code] = true;
+                if ((e.code === 'KeyE' || e.code === 'Space') && activeStation && document.getElementById('ui-results').classList.contains('hidden')) {
+                    e.preventDefault();
+                    interactWithNearby();
+                } else if (e.code === 'KeyT' && activeStation && document.getElementById('ui-results').classList.contains('hidden')) {
+                    e.preventDefault();
+                    openPatientChatModal();
+                }
+            });
+            window.addEventListener('keyup', (e) => {
+                keysPressed[e.code] = false;
+            });
+
+            const joyBase = document.getElementById('joystick-base');
+            const joyStick = document.getElementById('joystick-stick');
+            const maxRadius = 34;
+
+            function updateJoystick(clientX, clientY) {
+                const rect = joyBase.getBoundingClientRect();
+                const cx = rect.left + rect.width / 2;
+                const cy = rect.top + rect.height / 2;
+                let dx = clientX - cx;
+                let dy = clientY - cy;
+                const dist = Math.hypot(dx, dy);
+                if (dist > maxRadius) {
+                    dx = (dx / dist) * maxRadius;
+                    dy = (dy / dist) * maxRadius;
+                }
+                joyStick.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+                joyInput.x = dx / maxRadius;
+                joyInput.y = dy / maxRadius;
+                autoWalkDest = null;
+                autoWalkTargetId = null;
+            }
+
+            function resetJoystick() {
+                joyInput.active = false;
+                joyInput.x = 0;
+                joyInput.y = 0;
+                joyStick.style.transform = 'translate(-50%, -50%)';
+            }
+
+            joyBase.addEventListener('pointerdown', (e) => {
+                e.stopPropagation();
+                joyInput.active = true;
+                joyBase.setPointerCapture(e.pointerId);
+                updateJoystick(e.clientX, e.clientY);
+            });
+            joyBase.addEventListener('pointermove', (e) => {
+                if (!joyInput.active) return;
+                e.stopPropagation();
+                updateJoystick(e.clientX, e.clientY);
+            });
+            joyBase.addEventListener('pointerup', resetJoystick);
+            joyBase.addEventListener('pointercancel', resetJoystick);
+        }
+
+        function checkCollision(nx, nz) {
+            if (nx < -6.6 || nx > 6.6 || nz < -4.9 || nz > 5.8) return true;
+            for (const box of ROOM_OBSTACLES) {
+                if (nx > box.minX && nx < box.maxX && nz > box.minZ && nz < box.maxZ) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function getStandPositionForTarget(targetId) {
+            const standSpots = {
+                sink:                new THREE.Vector3(-5.10, 0, -2.60),
+                curtain:             new THREE.Vector3(-2.25, 0, -2.20),
+                patient_head:        new THREE.Vector3(1.05, 0, -3.65),
+                patient_arm:         new THREE.Vector3(1.05, 0, -3.05),
+                patient_injection:   new THREE.Vector3(1.05, 0, -2.45),
+                patient_chart:       new THREE.Vector3(1.65, 0, 2.00),
+                trolley_gloves:      new THREE.Vector3(2.55, 0, -0.55),
+                trolley_thermometer: new THREE.Vector3(3.10, 0, -0.55),
+                trolley_bp:          new THREE.Vector3(3.62, 0, -0.55),
+                trolley_dressing:    new THREE.Vector3(2.68, 0, -0.55),
+                trolley_glucometer:  new THREE.Vector3(3.48, 0, -0.55),
+                sharps_box:          new THREE.Vector3(4.55, 0, -0.55)
+            };
+            return standSpots[targetId] || new THREE.Vector3(0, 0, 2.0);
+        }
+
+        function updateNurseMovementAndProximity(dt) {
+            if (!nursePlayer) return;
+
+            let moveX = 0;
+            let moveZ = 0;
+
+            if (keysPressed['KeyW'] || keysPressed['ArrowUp']) moveZ -= 1;
+            if (keysPressed['KeyS'] || keysPressed['ArrowDown']) moveZ += 1;
+            if (keysPressed['KeyA'] || keysPressed['ArrowLeft']) moveX -= 1;
+            if (keysPressed['KeyD'] || keysPressed['ArrowRight']) moveX += 1;
+
+            if (joyInput.active) {
+                moveX += joyInput.x;
+                moveZ += joyInput.y;
+            }
+
+            let isMoving = false;
+            const speed = 2.65;
+
+            if (Math.hypot(moveX, moveZ) > 0.12) {
+                autoWalkDest = null;
+                autoWalkTargetId = null;
+
+                const forward = new THREE.Vector3();
+                camera.getWorldDirection(forward);
+                forward.y = 0;
+                forward.normalize();
+                const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+
+                const worldDir = new THREE.Vector3()
+                    .addScaledVector(right, moveX)
+                    .addScaledVector(forward, -moveZ);
+                if (worldDir.length() > 1) worldDir.normalize();
+
+                const nextX = nursePlayer.position.x + worldDir.x * speed * dt;
+                const nextZ = nursePlayer.position.z + worldDir.z * speed * dt;
+
+                if (!checkCollision(nextX, nursePlayer.position.z)) nursePlayer.position.x = nextX;
+                if (!checkCollision(nursePlayer.position.x, nextZ)) nursePlayer.position.z = nextZ;
+
+                const targetAngle = Math.atan2(worldDir.x, worldDir.z);
+                let diff = targetAngle - nursePlayer.rotation.y;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                nursePlayer.rotation.y += diff * 0.22;
+                isMoving = true;
+            } else if (autoWalkDest) {
+                const dx = autoWalkDest.x - nursePlayer.position.x;
+                const dz = autoWalkDest.z - nursePlayer.position.z;
+                const dist = Math.hypot(dx, dz);
+                if (dist > 0.14) {
+                    const dirX = dx / dist;
+                    const dirZ = dz / dist;
+                    const nextX = nursePlayer.position.x + dirX * speed * dt;
+                    const nextZ = nursePlayer.position.z + dirZ * speed * dt;
+                    if (!checkCollision(nextX, nursePlayer.position.z)) nursePlayer.position.x = nextX;
+                    if (!checkCollision(nursePlayer.position.x, nextZ)) nursePlayer.position.z = nextZ;
+
+                    const targetAngle = Math.atan2(dirX, dirZ);
+                    let diff = targetAngle - nursePlayer.rotation.y;
+                    while (diff < -Math.PI) diff += Math.PI * 2;
+                    while (diff > Math.PI) diff -= Math.PI * 2;
+                    nursePlayer.rotation.y += diff * 0.22;
+                    isMoving = true;
+                } else {
+                    const arrivedId = autoWalkTargetId;
+                    autoWalkDest = null;
+                    autoWalkTargetId = null;
+                    if (arrivedId) handle3DObjectClick(arrivedId);
+                }
+            }
+
+            if (isMoving) {
+                nurseWalkCycle += dt * 11;
+                const swing = Math.sin(nurseWalkCycle) * 0.55;
+                nurseParts.leftLeg.rotation.x = swing;
+                nurseParts.rightLeg.rotation.x = -swing;
+                nurseParts.leftArm.rotation.x = -swing * 0.65;
+                nurseParts.rightArm.rotation.x = swing * 0.65;
+                nursePlayer.position.y = Math.abs(Math.sin(nurseWalkCycle)) * 0.035;
+            } else {
+                nurseParts.leftLeg.rotation.x *= 0.8;
+                nurseParts.rightLeg.rotation.x *= 0.8;
+                nurseParts.leftArm.rotation.x *= 0.8;
+                nursePlayer.position.y *= 0.8;
+
+                if (nurseActionTimer > 0) {
+                    nurseActionTimer -= dt;
+                    nurseParts.rightArm.rotation.x = -1.25 + Math.sin(nurseActionTimer * 18) * 0.22;
+                } else {
+                    nurseParts.rightArm.rotation.x *= 0.8;
+                }
+            }
+
+            if (activeStation && cameraFollowMode === 'follow') {
+                camState.desiredTarget.set(nursePlayer.position.x, 1.15, nursePlayer.position.z);
+            }
+
+            // Generous Proximity Detection + Workstation Smart-Targeting
+            const checkedGroups = new Set();
+            const candidates = [];
+            const maxReach = 2.35;
+
+            interactiveMeshes.forEach(mesh => {
+                const grp = mesh.userData.parentGroup;
+                if (!grp || checkedGroups.has(grp)) return;
+                checkedGroups.add(grp);
+
+                const wp = new THREE.Vector3();
+                grp.getWorldPosition(wp);
+                const d = Math.hypot(wp.x - nursePlayer.position.x, wp.z - nursePlayer.position.z);
+                if (d <= maxReach) {
+                    candidates.push({ grp, dist: d });
+                }
+            });
+
+            candidates.sort((a, b) => a.dist - b.dist);
+            let closest = candidates.length > 0 ? candidates[0].grp : null;
+
+            // Smart-lock onto the active step's target if the nurse is standing right at that workstation (bedside or trolley)
+            if (activeStation && candidates.length > 1) {
+                const expectedId = activeStation.steps[currentStepIdx]?.targetId;
+                const expectedMatch = candidates.find(c => c.grp.userData.id === expectedId);
+                if (expectedMatch) {
+                    closest = expectedMatch.grp;
+                }
+            }
+
+            nearbyTarget = closest;
+            updateProximityHUD(closest);
+        }
+
+        function updateProximityHUD(grp) {
+            const labelEl = document.getElementById('nearby-label');
+            const iconEl = document.getElementById('nearby-icon');
+            const btnEl = document.getElementById('btn-interact-nearby');
+            const btnText = document.getElementById('btn-interact-text');
+
+            if (!grp) {
+                proximityFloorRing.visible = false;
+                labelEl.textContent = 'اتحرك ناحية الحوض أو الترويلي أو المريض';
+                labelEl.className = 'text-xs sm:text-sm font-bold text-slate-400 truncate';
+                iconEl.textContent = '🚶‍♂️';
+                btnEl.className = 'flex-1 py-2.5 px-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-white/15 font-extrabold text-xs sm:text-sm transition flex items-center justify-center gap-1.5 cursor-pointer';
+                btnText.textContent = 'اقترب من أداة أو مريض';
+                return;
+            }
+
+            const wp = new THREE.Vector3();
+            grp.getWorldPosition(wp);
+            proximityFloorRing.visible = true;
+            proximityFloorRing.position.set(wp.x, 0.025, wp.z);
+
+            labelEl.textContent = grp.userData.arLabel;
+            labelEl.className = 'text-xs sm:text-sm font-black text-scrubs-300 truncate';
+            iconEl.textContent = '✨';
+            btnEl.className = 'flex-1 py-2.5 px-3 rounded-xl bg-gradient-to-r from-scrubs-600 to-blue-600 hover:from-scrubs-500 hover:to-blue-500 text-white shadow-lg shadow-scrubs-500/30 font-black text-xs sm:text-sm transition flex items-center justify-center gap-1.5 cursor-pointer';
+            btnText.textContent = `تفاعل: ${grp.userData.arLabel}`;
+        }
+
+        function interactWithNearby() {
+            if (!activeStation) return;
+            if (!nearbyTarget) {
+                setExaminerFeedback('info', '🚶‍♂️ لسه بعيد شوية! قرّب بشخصيتك من المريض أو الترويلي أو الحوض وبعدين اضغط تفاعل.');
+                return;
+            }
+            const wp = new THREE.Vector3();
+            nearbyTarget.getWorldPosition(wp);
+            nursePlayer.rotation.y = Math.atan2(wp.x - nursePlayer.position.x, wp.z - nursePlayer.position.z);
+            nurseActionTimer = 0.75;
+            handle3DObjectClick(nearbyTarget.userData.id);
+        }
+
+        function setupCameraAndPointerEvents(domEl) {
+            domEl.addEventListener('pointerdown', (e) => {
+                camState.isDragging = true;
+                camState.dragMoved = false;
+                camState.prevX = e.clientX;
+                camState.prevY = e.clientY;
+            });
+
+            window.addEventListener('pointermove', (e) => {
+                if (camState.isDragging) {
+                    const dx = e.clientX - camState.prevX;
+                    const dy = e.clientY - camState.prevY;
+                    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) camState.dragMoved = true;
+
+                    camState.desiredTheta -= dx * 0.0065;
+                    camState.desiredPhi = Math.max(0.45, Math.min(1.42, camState.desiredPhi - dy * 0.0065));
+                    camState.prevX = e.clientX;
+                    camState.prevY = e.clientY;
+                    document.getElementById('hover-tooltip').classList.add('hidden');
+                    return;
+                }
+
+                if (!activeStation || !document.getElementById('ui-results').classList.contains('hidden')) {
+                    document.getElementById('hover-tooltip').classList.add('hidden');
+                    return;
+                }
+
+                updateRaycast(e.clientX, e.clientY, true);
+            });
+
+            window.addEventListener('pointerup', (e) => {
+                if (camState.isDragging && !camState.dragMoved && activeStation) {
+                    const clickedGroup = updateRaycast(e.clientX, e.clientY, false);
+                    if (clickedGroup) {
+                        const targetId = clickedGroup.userData.id;
+                        const wp = new THREE.Vector3();
+                        clickedGroup.getWorldPosition(wp);
+                        const distToNurse = Math.hypot(wp.x - nursePlayer.position.x, wp.z - nursePlayer.position.z);
+
+                        if (distToNurse <= 2.4) {
+                            nursePlayer.rotation.y = Math.atan2(wp.x - nursePlayer.position.x, wp.z - nursePlayer.position.z);
+                            nurseActionTimer = 0.75;
+                            handle3DObjectClick(targetId);
+                        } else {
+                            autoWalkDest = getStandPositionForTarget(targetId);
+                            autoWalkTargetId = targetId;
+                            setExaminerFeedback('info', `شخصيتك بتتحرك ناحية (${clickedGroup.userData.arLabel})...`);
+                        }
+                    }
+                }
+                camState.isDragging = false;
+            });
+
+            domEl.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                camState.desiredRadius = Math.max(2.3, Math.min(9.5, camState.desiredRadius + e.deltaY * 0.004));
+            }, { passive: false });
+        }
+
+        function updateRaycast(clientX, clientY, showTooltip) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+            pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+            raycaster.setFromCamera(pointer, camera);
+            const hits = raycaster.intersectObjects(interactiveMeshes, false);
+            const tooltip = document.getElementById('hover-tooltip');
+
+            if (hits.length > 0) {
+                const group = hits[0].object.userData.parentGroup;
+                if (hoveredGroup !== group) {
+                    setGroupHighlight(hoveredGroup, false);
+                    hoveredGroup = group;
+                    setGroupHighlight(hoveredGroup, true);
+                }
+                renderer.domElement.style.cursor = 'pointer';
+                if (showTooltip && group) {
+                    document.getElementById('tooltip-ar').textContent = group.userData.arLabel;
+                    document.getElementById('tooltip-en').textContent = group.userData.enLabel;
+                    tooltip.style.left = clientX + 'px';
+                    tooltip.style.top = (clientY - 12) + 'px';
+                    tooltip.classList.remove('hidden');
+                }
+                return group;
+            } else {
+                if (hoveredGroup) {
+                    setGroupHighlight(hoveredGroup, false);
+                    hoveredGroup = null;
+                }
+                renderer.domElement.style.cursor = 'grab';
+                tooltip.classList.add('hidden');
+                return null;
+            }
+        }
+
+        function setGroupHighlight(group, active) {
+            if (!group) return;
+            group.traverse(child => {
+                if (child.isMesh && child.material && child.material.emissive) {
+                    child.material.emissive.setHex(active ? 0x0d9488 : 0x000000);
+                    child.material.emissiveIntensity = active ? 0.45 : 0;
+                }
+            });
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById('canvas-container');
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+
+        /**
+         * 5. 3D CLINICAL ANIMATIONS WHEN STEP SUCCEEDS
+         */
+        let waterAnimTimer = 0;
+        let curtainTargetScale = 0.18;
+
+        function play3DStepAnimation(animType) {
+            if (activeToolMesh) {
+                scene.remove(activeToolMesh);
+                activeToolMesh = null;
+            }
+
+            if (animType === 'wash_hands') {
+                waterAnimTimer = 2.4;
+                return;
+            }
+            if (animType === 'close_curtain') {
+                curtainTargetScale = 1.0;
+                return;
+            }
+            if (animType === 'talk_patient') {
+                patientHead.rotation.y = 0.25;
+                setTimeout(() => { if (patientHead) patientHead.rotation.y = 0; }, 1200);
+                return;
+            }
+            if (animType === 'equip_gloves') {
+                patientRightArm.position.y = 0.87;
+                setTimeout(() => { if (patientRightArm) patientRightArm.position.y = 0.82; }, 900);
+                return;
+            }
+
+            let toolGroup = new THREE.Group();
+            if (animType === 'inject_im') {
+                toolGroup = createRealisticSyringeMesh(1.25);
+                toolStartPos.set(nursePlayer.position.x, 1.25, nursePlayer.position.z);
+                toolEndPos.set(0.08, 1.08, -2.52);
+            } else if (animType === 'insert_cannula') {
+                toolGroup = createRealisticCannulaMesh(1.45);
+                toolGroup.rotation.x = 0.35;
+                toolStartPos.set(nursePlayer.position.x, 1.25, nursePlayer.position.z);
+                toolEndPos.set(0.08, 0.96, -3.05);
+            } else if (animType === 'measure_temp') {
+                toolGroup = createRealisticThermometerMesh(1.3);
+                toolGroup.rotation.z = Math.PI / 4;
+                toolStartPos.set(nursePlayer.position.x, 1.2, nursePlayer.position.z);
+                toolEndPos.set(-0.22, 0.98, -3.55);
+                monitorReadings.temp = '37.0';
+            } else if (animType === 'measure_pulse') {
+                monitorReadings.hr = '76';
+                monitorReadings.resp = '16';
+                return;
+            } else if (animType === 'measure_bp') {
+                const cuff = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.095, 0.095, 0.16, 20),
+                    new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.7 })
+                );
+                cuff.rotation.x = Math.PI / 2;
+                toolGroup.add(cuff);
+                toolStartPos.set(nursePlayer.position.x, 1.2, nursePlayer.position.z);
+                toolEndPos.set(0.08, 0.86, -3.15);
+                monitorReadings.bp = '118/78';
+            } else if (animType === 'prick_finger' || animType === 'read_glucose') {
+                toolGroup = createRealisticGlucometerMesh(1.25);
+                toolStartPos.set(nursePlayer.position.x, 1.2, nursePlayer.position.z);
+                toolEndPos.set(0.08, 0.96, -2.65);
+                if (animType === 'read_glucose') monitorReadings.rbs = '104';
+            } else {
+                return;
+            }
+
+            toolGroup.position.copy(toolStartPos);
+            scene.add(toolGroup);
+            activeToolMesh = toolGroup;
+            toolAnimProgress = 0;
+        }
+
+        function reset3DRoomVisuals() {
+            waterAnimTimer = 0;
+            waterParticles.forEach(p => p.visible = false);
+            curtainTargetScale = 0.18;
+            if (curtainMesh) curtainMesh.scale.z = 0.18;
+            if (activeToolMesh) {
+                scene.remove(activeToolMesh);
+                activeToolMesh = null;
+            }
+            if (hintHighlightMesh) hintHighlightMesh.visible = false;
+            if (proximityFloorRing) proximityFloorRing.visible = false;
+            if (nursePlayer) {
+                nursePlayer.position.set(0.0, 0, 2.6);
+                nursePlayer.rotation.y = Math.PI;
+            }
+            autoWalkDest = null;
+            autoWalkTargetId = null;
+            stopDialogueAudioAndBubbles();
+            monitorReadings = { hr: '--', bp: '---/--', temp: '--.-', resp: '--', rbs: '---' };
+            updateMonitorCanvas();
+        }
+
+        // Main 3D Render Loop
+        let lastFrameTime = performance.now();
+        function animate() {
+            requestAnimationFrame(animate);
+            const now = performance.now();
+            const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
+            lastFrameTime = now;
+
+            if (activeStation && document.getElementById('ui-results').classList.contains('hidden')) {
+                updateNurseMovementAndProximity(dt);
+            } else if (!activeStation) {
+                camState.desiredTheta += dt * 0.12;
+            }
+
+            camState.theta += (camState.desiredTheta - camState.theta) * 0.08;
+            camState.phi += (camState.desiredPhi - camState.phi) * 0.08;
+            camState.radius += (camState.desiredRadius - camState.radius) * 0.08;
+            camState.target.lerp(camState.desiredTarget, 0.08);
+
+            camera.position.x = camState.target.x + camState.radius * Math.sin(camState.phi) * Math.sin(camState.theta);
+            camera.position.y = camState.target.y + camState.radius * Math.cos(camState.phi);
+            camera.position.z = camState.target.z + camState.radius * Math.sin(camState.phi) * Math.cos(camState.theta);
+            camera.lookAt(camState.target);
+
+            if (patientChest) {
+                patientChest.scale.z = 0.72 + Math.sin(now * 0.0025) * 0.035;
+            }
+
+            if (curtainMesh) {
+                curtainMesh.scale.z += (curtainTargetScale - curtainMesh.scale.z) * 0.08;
+                curtainMesh.position.z = -1.45 + (curtainMesh.scale.z * 1.35);
+            }
+
+            if (waterAnimTimer > 0) {
+                waterAnimTimer -= dt;
+                waterParticles.forEach((p, idx) => {
+                    p.visible = true;
+                    p.position.y = 1.18 - (((now * 0.003 + idx * 0.1) % 1) * 0.22);
+                });
+            } else {
+                waterParticles.forEach(p => p.visible = false);
+            }
+
+            if (activeToolMesh) {
+                toolAnimProgress = Math.min(1, toolAnimProgress + dt * 1.4);
+                const ease = 1 - Math.pow(1 - toolAnimProgress, 3);
+                activeToolMesh.position.lerpVectors(toolStartPos, toolEndPos, ease);
+                if (toolAnimProgress >= 1) {
+                    activeToolMesh.position.y = toolEndPos.y + Math.sin(now * 0.01) * 0.015;
+                }
+            }
+
+            if (hintHighlightMesh && hintHighlightMesh.visible) {
+                const s = 1 + Math.sin(now * 0.008) * 0.25;
+                hintHighlightMesh.scale.set(s, s, 1);
+            }
+
+            ecgPhase += dt * 95;
+            updateMonitorCanvas();
+            update3DSpeechBubblesPosition();
+
+            renderer.render(scene, camera);
+        }
+
+        /**
+         * 5.5 EGYPTIAN DIALOGUE & VOICE (TTS + GEMINI AI) SYSTEM
+         */
+        const EGYPTIAN_DIALOGUES = {
+            greeting: {
+                nurse: 'ازيك يا عم محمد عامل ايه النهارده؟ ألف سلامة عليك يا راجل ما انت زي الفل أهو!',
+                patient: 'الله يسلمك يا ابني يا رب، ده نورك والله! وجودكم لوحده يرد الروح يا دكتور.'
+            },
+            explain: {
+                nurse: 'ما تقلقش خالص يا عم محمد، هشرحلك إحنا هنعمل إيه دلوقتي ببساطة ومش هتحس بأي حاجة!',
+                patient: 'توكل على الله يا ابني، أنا واثق في شطارتكم يا دكاترة المستقبل.'
+            },
+            reassure: {
+                nurse: 'إنت بطل يا عم محمد، ثانية واحدة وهنخلص وهتقوم زي الحصان إن شاء الله!',
+                patient: 'ربنا يجبر بخاطرك يا ابني، بس إيدك خفيفة ها؟ لحسن أخوك قلبه رهيف!'
+            },
+            check_pain: {
+                nurse: 'طمني عليك يا عم محمد، حاسس بأي دوخة أو وجع دلوقتي؟',
+                patient: 'الحمد لله أحسن بكتير يا ابني، كله تمام طول ما إنتو واقفين جنبنا.'
+            },
+            step_im_injection: {
+                nurse: 'ازيك يا عم محمد عامل ايه النهارده؟ ألف سلامة عليك! هديك حقنة مسكن خفيفة هتريحك علطول.',
+                patient: 'الله يسلمك يا دكتور! بالله عليك إيدك تكون خفيفة لحسن أخوك بيخاف من شكة الدبوس!'
+            },
+            step_vital_signs: {
+                nurse: 'صباح الفل يا عم محمد! هنطمن بس على الضغط والحرارة والنبض بتوعك، ريح أعصابك خالص.',
+                patient: 'منوّر يا ابني! قيس يا سيدي وطمني، بس بلاش سيرة الماتش عشان ضغطي ما يعلاش!'
+            },
+            step_iv_cannula: {
+                nurse: 'ألف سلامة عليك يا عم محمد، هنركب كانيولا صغننة عشان المحاليل، ثانية واحدة وهتبقى زي الفل.',
+                patient: 'ربنا يستر يا دكتور، عروقي بتستخبى أول ما بتشوف السبرتو! يلا سمّي الله!'
+            },
+            step_blood_glucose: {
+                nurse: 'ازيك يا عم محمد يا بطل! شكة صغننة في طرف صباعك نطمن على السكر، مش هتلحق تقول آي!',
+                patient: 'لو طلع مظبوط ليك عندي كوباية شاي بالنعناع يا دكتور، بس اوعى تكون شارب حاجة مسكرة!'
+            },
+            step_action_arm: {
+                nurse: 'ثبّت إيدك معايا ثواني يا عم محمد، مش هتحس بحاجة خالص زي قرصة الناموسة!',
+                patient: 'آي صغننة أهي! تسلم إيدك والله يا ابني ما حسيتش بحاجة فعلاً!'
+            },
+            step_action_inject: {
+                nurse: 'خد نفس عميق يا عم محمد وريح عضلاتك خالص... أهو خلصنا في ثانية!',
+                patient: 'إيه ده إنت خلصت بجد؟ ده إنت إيدك تتلف في حرير يا دكتور!'
+            }
+        };
+
+        let activeAudioPlayer = null;
+        let bubbleHideTimeout = null;
+        let dialogueSessionToken = 0;
+
+        function stopDialogueAudioAndBubbles() {
+            dialogueSessionToken++;
+            if (activeAudioPlayer) {
+                try { activeAudioPlayer.pause(); } catch (e) {}
+                activeAudioPlayer = null;
+            }
+            if ('speechSynthesis' in window) {
+                try { window.speechSynthesis.cancel(); } catch (e) {}
+            }
+            clearTimeout(bubbleHideTimeout);
+            const bN = document.getElementById('bubble-nurse');
+            const bP = document.getElementById('bubble-patient');
+            if (bN) bN.classList.add('hidden');
+            if (bP) bP.classList.add('hidden');
+        }
+
+        function update3DSpeechBubblesPosition() {
+            const bNurse = document.getElementById('bubble-nurse');
+            const bPatient = document.getElementById('bubble-patient');
+            if (!bNurse || !bPatient || !camera || !renderer) return;
+
+            function projectToScreen(worldVec, el) {
+                if (el.classList.contains('hidden')) return;
+                const v = worldVec.clone().project(camera);
+                if (v.z > 1) {
+                    el.style.opacity = '0';
+                    return;
+                }
+                const rect = renderer.domElement.getBoundingClientRect();
+                const sx = (v.x * 0.5 + 0.5) * rect.width + rect.left;
+                const sy = (-v.y * 0.5 + 0.5) * rect.height + rect.top;
+                el.style.opacity = '1';
+                el.style.left = Math.max(130, Math.min(window.innerWidth - 130, sx)) + 'px';
+                el.style.top = Math.max(95, Math.min(window.innerHeight - 110, sy)) + 'px';
+            }
+
+            if (nursePlayer && !bNurse.classList.contains('hidden')) {
+                projectToScreen(new THREE.Vector3(nursePlayer.position.x, 1.88, nursePlayer.position.z), bNurse);
+            }
+            if (patientHead && !bPatient.classList.contains('hidden')) {
+                projectToScreen(new THREE.Vector3(patientHead.position.x, 1.48, patientHead.position.z), bPatient);
+            }
+        }
+
+        async function fetchWithBackoff(url, options, retries = 3, delay = 1000) {
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const res = await fetch(url, options);
+                    if (res.ok) return res;
+                    if (res.status !== 429 && res.status < 500) return res;
+                } catch (err) {
+                    if (i === retries - 1) throw err;
+                }
+                await new Promise(r => setTimeout(r, delay * Math.pow(2, i)));
+            }
+            throw new Error('Request failed after retries');
+        }
+
+        function base64ToArrayBuffer(base64) {
+            const binaryString = atob(base64);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            return bytes.buffer;
+        }
+
+        function pcmToWav(pcm16, sampleRate) {
+            const numChannels = 1;
+            const byteRate = sampleRate * numChannels * 2;
+            const blockAlign = numChannels * 2;
+            const dataSize = pcm16.length * 2;
+            const buffer = new ArrayBuffer(44 + dataSize);
+            const view = new DataView(buffer);
+
+            function writeString(offset, str) {
+                for (let i = 0; i < str.length; i++) {
+                    view.setUint8(offset + i, str.charCodeAt(i));
+                }
+            }
+
+            writeString(0, 'RIFF');
+            view.setUint32(4, 36 + dataSize, true);
+            writeString(8, 'WAVE');
+            writeString(12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true);
+            view.setUint16(22, numChannels, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, byteRate, true);
+            view.setUint16(32, blockAlign, true);
+            view.setUint16(34, 16, true);
+            writeString(36, 'data');
+            view.setUint32(40, dataSize, true);
+
+            let offset = 44;
+            for (let i = 0; i < pcm16.length; i++, offset += 2) {
+                view.setInt16(offset, pcm16[i], true);
+            }
+            return new Blob([buffer], { type: 'audio/wav' });
+        }
+
+        async function fetchGeminiTTSUrl(text, stylePrompt, voiceName) {
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+            const payload = {
+                contents: [{ parts: [{ text: `${stylePrompt}: ${text}` }] }],
+                generationConfig: {
+                    responseModalities: ["AUDIO"],
+                    speechConfig: {
+                        voiceConfig: {
+                            prebuiltVoiceConfig: { voiceName }
+                        }
+                    }
+                },
+                model: "gemini-2.5-flash-preview-tts"
+            };
+
+            const response = await fetchWithBackoff(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const result = await response.json();
+            const part = result?.candidates?.[0]?.content?.parts?.[0];
+            const audioData = part?.inlineData?.data;
+            const mimeType = part?.inlineData?.mimeType;
+
+            if (audioData && mimeType && mimeType.startsWith("audio/")) {
+                const rateMatch = mimeType.match(/rate=(\d+)/);
+                const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+                const pcmData = base64ToArrayBuffer(audioData);
+                const pcm16 = new Int16Array(pcmData);
+                const wavBlob = pcmToWav(pcm16, sampleRate);
+                return URL.createObjectURL(wavBlob);
+            }
+            return null;
+        }
+
+        function playAudioUrlOrSpeechFallback(url, text, pitch, rate, token) {
+            return new Promise((resolve) => {
+                if (token !== dialogueSessionToken || !soundOn) {
+                    setTimeout(resolve, Math.min(3200, Math.max(1600, text.length * 45)));
+                    return;
+                }
+
+                if (url) {
+                    const audio = new Audio(url);
+                    activeAudioPlayer = audio;
+                    audio.onended = () => {
+                        URL.revokeObjectURL(url);
+                        resolve();
+                    };
+                    audio.onerror = () => {
+                        URL.revokeObjectURL(url);
+                        resolve();
+                    };
+                    audio.play().catch(() => resolve());
+                    return;
+                }
+
+                // Fallback to browser Arabic SpeechSynthesis if TTS API is unavailable
+                if ('speechSynthesis' in window) {
+                    try {
+                        const utter = new SpeechSynthesisUtterance(text);
+                        utter.lang = 'ar-EG';
+                        utter.pitch = pitch;
+                        utter.rate = rate;
+                        utter.onend = () => resolve();
+                        utter.onerror = () => resolve();
+                        window.speechSynthesis.speak(utter);
+                        return;
+                    } catch (e) {}
+                }
+                setTimeout(resolve, Math.min(3200, Math.max(1600, text.length * 45)));
+            });
+        }
+
+        function appendChatHistory(nurseText, patientText) {
+            const box = document.getElementById('chat-history-box');
+            if (!box) return;
+            if (nurseText) {
+                box.innerHTML += `
+                    <div class="p-2.5 rounded-2xl bg-scrubs-600/25 border border-scrubs-400/30 text-white">
+                        <span class="font-black text-scrubs-300">🩺 أنت:</span> ${nurseText}
+                    </div>
+                `;
+            }
+            if (patientText) {
+                box.innerHTML += `
+                    <div class="p-2.5 rounded-2xl bg-slate-800/90 border border-amber-400/30 text-slate-100">
+                        <span class="font-black text-amber-300">👴 عم محمد:</span> ${patientText}
+                    </div>
+                `;
+            }
+            box.scrollTop = box.scrollHeight;
+        }
+
+        async function playEgyptianConversation(nurseText, patientText) {
+            stopDialogueAudioAndBubbles();
+            const token = dialogueSessionToken;
+
+            appendChatHistory(nurseText, patientText);
+
+            const bNurse = document.getElementById('bubble-nurse');
+            const bPatient = document.getElementById('bubble-patient');
+            document.getElementById('bubble-nurse-text').textContent = nurseText;
+            document.getElementById('bubble-patient-text').textContent = patientText;
+
+            // Face nurse toward Amm Mohamed
+            if (nursePlayer && patientHead) {
+                nursePlayer.rotation.y = Math.atan2(
+                    patientHead.position.x - nursePlayer.position.x,
+                    patientHead.position.z - nursePlayer.position.z
+                );
+            }
+
+            // Show Nurse Bubble First
+            bNurse.classList.remove('hidden');
+            bPatient.classList.add('hidden');
+            update3DSpeechBubblesPosition();
+
+            // Fetch TTS audio in parallel for fast turn-taking
+            let nurseUrl = null;
+            let patientUrl = null;
+            if (soundOn) {
+                try {
+                    [nurseUrl, patientUrl] = await Promise.all([
+                        fetchGeminiTTSUrl(nurseText, 'Say cheerfully in warm, friendly Egyptian Arabic dialect as a caring nurse', 'Puck').catch(() => null),
+                        fetchGeminiTTSUrl(patientText, 'Say warmly with light Egyptian humor as a friendly older Egyptian patient', 'Algenib').catch(() => null)
+                    ]);
+                } catch (e) {}
+            }
+
+            if (token !== dialogueSessionToken) return;
+
+            await playAudioUrlOrSpeechFallback(nurseUrl, nurseText, 1.08, 1.02, token);
+            if (token !== dialogueSessionToken) return;
+
+            // Switch to Amm Mohamed's reply & nod head
+            bNurse.classList.add('hidden');
+            bPatient.classList.remove('hidden');
+            update3DSpeechBubblesPosition();
+
+            if (patientHead) {
+                patientHead.rotation.y = 0.28;
+                setTimeout(() => { if (patientHead) patientHead.rotation.y = -0.15; }, 450);
+                setTimeout(() => { if (patientHead) patientHead.rotation.y = 0; }, 950);
+            }
+
+            await playAudioUrlOrSpeechFallback(patientUrl, patientText, 0.88, 0.96, token);
+            if (token !== dialogueSessionToken) return;
+
+            bubbleHideTimeout = setTimeout(() => {
+                if (token === dialogueSessionToken) {
+                    bNurse.classList.add('hidden');
+                    bPatient.classList.add('hidden');
+                }
+            }, 2200);
+        }
+
+        function openPatientChatModal() {
+            document.getElementById('modal-chat').classList.remove('hidden');
+        }
+
+        function closePatientChatModal() {
+            document.getElementById('modal-chat').classList.add('hidden');
+        }
+
+        function sendQuickBanter(key) {
+            const pair = EGYPTIAN_DIALOGUES[key] || EGYPTIAN_DIALOGUES.greeting;
+            closePatientChatModal();
+            playEgyptianConversation(pair.nurse, pair.patient);
+        }
+
+        async function handleCustomChatSubmit(e) {
+            e.preventDefault();
+            const input = document.getElementById('custom-chat-input');
+            const sendBtn = document.getElementById('custom-chat-send');
+            const userMsg = input.value.trim();
+            if (!userMsg) return;
+
+            input.value = '';
+            sendBtn.disabled = true;
+            sendBtn.textContent = 'بيفكر...';
+
+            let patientReply = 'تسلم يا ابني ربنا يبارك فيك، ده انتوا منورين المستشفى والله!';
+            try {
+                const apiKey = "";
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+                const payload = {
+                    contents: [{ parts: [{ text: `الممرض بيقولك: "${userMsg}"` }] }],
+                    systemInstruction: {
+                        parts: [{
+                            text: 'أنت "عم محمد"، مريض مصري طيب وابن بلد وخفيف الظل في مستشفى جامعي، وطالب تمريض بيتدرب معاك في امتحان الأوسكي. رد على كلام الممرض بالعامية المصرية الطبيعية والهزار اللطيف في جملة أو جملتين قصيرتين بالكتير (بدون إيموجي).'
+                        }]
+                    }
+                };
+                const res = await fetchWithBackoff(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                const aiText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (aiText && aiText.trim()) {
+                    patientReply = aiText.trim();
+                }
+            } catch (err) {}
+
+            sendBtn.disabled = false;
+            sendBtn.textContent = 'قول 🗣️';
+            closePatientChatModal();
+            playEgyptianConversation(userMsg, patientReply);
+        }
+
+        /**
+         * 6. OSCE GAMEPLAY FLOW & UI CONTROLLERS
+         */
+        function renderLobby() {
+            document.getElementById('lobby-xp').textContent = stats.xp;
+            let rank = 'طالب فاندا مبتدئ';
+            if (stats.xp >= 1500) rank = 'رئيس تمريض محترف 👑';
+            else if (stats.xp >= 700) rank = 'امتياز تمريض 🩺';
+            else if (stats.xp >= 250) rank = 'ممرض شاطر ⭐';
+            document.getElementById('lobby-rank').textContent = rank;
+
+            const grid = document.getElementById('lobby-stations-grid');
+            grid.innerHTML = '';
+
+            STATIONS.forEach(st => {
+                const best = stats.best[st.id];
+                const card = document.createElement('div');
+                card.className = 'bg-slate-900/75 hover:bg-slate-800/90 border border-white/10 hover:border-scrubs-400/60 rounded-2xl p-4 flex flex-col justify-between gap-3 transition shadow-lg';
+                card.innerHTML = `
+                    <div>
+                        <div class="flex items-center justify-between">
+                            <span class="w-11 h-11 rounded-xl bg-scrubs-500/20 border border-scrubs-400/30 flex items-center justify-center text-2xl">${st.icon}</span>
+                            ${best !== undefined
+                                ? `<span class="text-[11px] font-black px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 font-en">${best}%</span>`
+                                : `<span class="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-white/10 text-slate-300">جديد</span>`
+                            }
+                        </div>
+                        <h3 class="text-base font-black text-white mt-3">${st.title}</h3>
+                        <p class="en-term text-[11px] font-semibold text-scrubs-300">${st.enTitle}</p>
+                        <p class="text-[11px] text-slate-300 mt-1.5 leading-relaxed">${st.steps.length} خطوات تفاعلية في الـ 3D</p>
+                    </div>
+                    <div class="flex items-center gap-2 pt-2 border-t border-white/10">
+                        <button onclick="openChecklistModal('${st.id}')" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold transition" title="التشيك ليست">
+                            📋
+                        </button>
+                        <button onclick="start3DStation('${st.id}')" class="flex-1 py-2 rounded-xl bg-scrubs-600 hover:bg-scrubs-500 text-white text-xs font-extrabold transition shadow">
+                            ابدأ 3D ⬅️
+                        </button>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        function setGameMode(mode) {
+            gameMode = mode;
+            const pBtn = document.getElementById('btn-mode-practice');
+            const eBtn = document.getElementById('btn-mode-exam');
+            if (mode === 'practice') {
+                pBtn.className = 'px-3.5 py-2 rounded-xl text-xs font-extrabold bg-scrubs-600 text-white shadow transition';
+                eBtn.className = 'px-3.5 py-2 rounded-xl text-xs font-extrabold text-slate-300 hover:text-white transition';
+            } else {
+                eBtn.className = 'px-3.5 py-2 rounded-xl text-xs font-extrabold bg-rose-600 text-white shadow transition';
+                pBtn.className = 'px-3.5 py-2 rounded-xl text-xs font-extrabold text-slate-300 hover:text-white transition';
+            }
+        }
+
+        function start3DStation(stationId) {
+            activeStation = STATIONS.find(s => s.id === stationId);
+            if (!activeStation) return;
+
+            currentStepIdx = 0;
+            stepResults = [];
+            attemptsOnStep = 0;
+            totalMistakes = 0;
+            startDuration = activeStation.durationSec;
+            timeLeft = startDuration;
+
+            reset3DRoomVisuals();
+            closeChecklistModal();
+
+            document.getElementById('ui-lobby').classList.add('hidden');
+            document.getElementById('ui-results').classList.add('hidden');
+            document.getElementById('ui-hud').classList.remove('hidden');
+
+            document.getElementById('hud-title').textContent = activeStation.title;
+            document.getElementById('hud-mistakes').textContent = '0';
+
+            const modeTag = document.getElementById('hud-mode-tag');
+            const hintBtn = document.getElementById('hud-hint-btn');
+            const clBtn = document.getElementById('hud-checklist-btn');
+
+            if (gameMode === 'practice') {
+                modeTag.textContent = '📖 تدريب 3D';
+                modeTag.className = 'text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-scrubs-500/30 text-scrubs-300';
+                hintBtn.classList.remove('hidden');
+                clBtn.classList.remove('hidden');
+            } else {
+                modeTag.textContent = '⏱️ امتحان أوسكي';
+                modeTag.className = 'text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-500/30 text-rose-300';
+                hintBtn.classList.add('hidden');
+                clBtn.classList.add('hidden');
+            }
+
+            updateStepHUD();
+            setCameraMode('follow');
+
+            clearInterval(timerId);
+            updateTimerDisplay();
+            timerId = setInterval(() => {
+                timeLeft--;
+                updateTimerDisplay();
+                if (timeLeft <= 10 && timeLeft > 0) playSFX('beep');
+                if (timeLeft <= 0) {
+                    clearInterval(timerId);
+                    finishStation(true);
+                }
+            }, 1000);
+        }
+
+        function updateStepHUD() {
+            const total = activeStation.steps.length;
+            const step = activeStation.steps[currentStepIdx];
+            document.getElementById('hud-step-progress').textContent = `خطوة ${currentStepIdx + 1} / ${total}`;
+
+            if (gameMode === 'practice') {
+                setExaminerFeedback('info', `الخطوة (${currentStepIdx + 1}): ${step.fullText} — اتحرك واضغط تفاعل!`);
+            } else {
+                setExaminerFeedback('info', currentStepIdx === 0
+                    ? `السيناريو: ${activeStation.scenario}`
+                    : `ممتاز! كمّل الخطوة رقم (${currentStepIdx + 1}) من الـ ${total} خطوات...`);
+            }
+        }
+
+        function setExaminerFeedback(type, msg) {
+            const banner = document.getElementById('examiner-banner');
+            const avatar = document.getElementById('examiner-avatar');
+            const header = document.getElementById('examiner-header');
+            const textEl = document.getElementById('examiner-message');
+
+            textEl.textContent = msg;
+            banner.classList.remove('border-r-scrubs-400', 'border-r-emerald-400', 'border-r-rose-500', 'animate-shake');
+
+            if (type === 'success') {
+                banner.classList.add('border-r-emerald-400');
+                avatar.textContent = '✅';
+                header.textContent = 'ممتاز! خطوة صحيحة في اللجنة:';
+                header.className = 'text-[11px] font-extrabold text-emerald-300';
+            } else if (type === 'error') {
+                banner.classList.add('border-r-rose-500');
+                void banner.offsetWidth;
+                banner.classList.add('animate-shake');
+                avatar.textContent = '❌';
+                header.textContent = 'تنبيه الممتحن:';
+                header.className = 'text-[11px] font-extrabold text-rose-400';
+            } else {
+                banner.classList.add('border-r-scrubs-400');
+                avatar.textContent = '👩‍🏫';
+                header.textContent = gameMode === 'practice' ? 'دليل خطوات التدريب:' : 'مراقب لجنة الأوسكي:';
+                header.className = 'text-[11px] font-extrabold text-scrubs-300';
+            }
+        }
+
+        function handle3DObjectClick(clickedId) {
+            if (!activeStation) return;
+            const expectedStep = activeStation.steps[currentStepIdx];
+
+            if (clickedId === expectedStep.targetId) {
+                playSFX('correct');
+                if (hintHighlightMesh) hintHighlightMesh.visible = false;
+
+                stepResults.push({
+                    step: expectedStep,
+                    firstTry: attemptsOnStep === 0
+                });
+
+                play3DStepAnimation(expectedStep.animType);
+
+                // Trigger authentic Egyptian Arabic voice dialogue when interacting with Amm Mohamed
+                if (clickedId === 'patient_head') {
+                    const key = 'step_' + activeStation.id;
+                    const pair = EGYPTIAN_DIALOGUES[key] || EGYPTIAN_DIALOGUES.greeting;
+                    playEgyptianConversation(pair.nurse, pair.patient);
+                } else if (clickedId === 'patient_arm') {
+                    const pair = EGYPTIAN_DIALOGUES.step_action_arm;
+                    playEgyptianConversation(pair.nurse, pair.patient);
+                } else if (clickedId === 'patient_injection') {
+                    const pair = EGYPTIAN_DIALOGUES.step_action_inject;
+                    playEgyptianConversation(pair.nurse, pair.patient);
+                }
+
+                currentStepIdx++;
+                attemptsOnStep = 0;
+
+                if (currentStepIdx >= activeStation.steps.length) {
+                    setExaminerFeedback('success', `عاش! نفذت آخر خطوة (${expectedStep.shortLabel}) بنجاح!`);
+                    clearInterval(timerId);
+                    setTimeout(() => finishStation(false), 1100);
+                } else {
+                    const nextStep = activeStation.steps[currentStepIdx];
+                    document.getElementById('hud-step-progress').textContent = `خطوة ${currentStepIdx + 1} / ${activeStation.steps.length}`;
+                    if (gameMode === 'practice') {
+                        setExaminerFeedback('success', `صح (${expectedStep.rationale}) ⬅️ الخطوة الجاية: ${nextStep.shortLabel}`);
+                    } else {
+                        setExaminerFeedback('success', `تم تنفيذ: ${expectedStep.shortLabel} بنجاح! انتقل للخطوة التالية.`);
+                    }
+                }
+            } else {
+                playSFX('wrong');
+                attemptsOnStep++;
+                totalMistakes++;
+                document.getElementById('hud-mistakes').textContent = totalMistakes;
+
+                if (gameMode === 'practice') {
+                    setExaminerFeedback('error', `مش ده المطلوب دلوقتي! المطلوب الآن: (${expectedStep.shortLabel}).`);
+                } else {
+                    setExaminerFeedback('error', `خطأ في الترتيب! ركّز في تسلسل خطوات الأوسكي وحاول تاني.`);
+                }
+            }
+        }
+
+        function trigger3DHint() {
+            if (!activeStation || gameMode !== 'practice') return;
+            const expectedStep = activeStation.steps[currentStepIdx];
+
+            let targetGroup = null;
+            interactiveMeshes.forEach(m => {
+                if (m.userData.parentGroup && m.userData.parentGroup.userData.id === expectedStep.targetId) {
+                    targetGroup = m.userData.parentGroup;
+                }
+            });
+
+            if (targetGroup && hintHighlightMesh) {
+                const worldPos = new THREE.Vector3();
+                targetGroup.getWorldPosition(worldPos);
+                hintHighlightMesh.position.set(worldPos.x, 0.03, worldPos.z);
+                hintHighlightMesh.visible = true;
+
+                autoWalkDest = getStandPositionForTarget(expectedStep.targetId);
+                autoWalkTargetId = null;
+
+                setExaminerFeedback('info', `💡 شخصيتك بتتحرك ناحية (${targetGroup.userData.arLabel})... اضغط تفاعل لما توصل!`);
+            }
+        }
+
+        function updateTimerDisplay() {
+            const m = String(Math.floor(Math.max(0, timeLeft) / 60)).padStart(2, '0');
+            const s = String(Math.max(0, timeLeft) % 60).padStart(2, '0');
+            const el = document.getElementById('hud-timer');
+            el.textContent = `${m}:${s}`;
+            el.className = timeLeft <= 20
+                ? 'text-xs sm:text-sm font-black text-rose-400 font-en animate-pulse'
+                : 'text-xs sm:text-sm font-black text-white font-en';
+        }
+
+        function finishStation(timedOut) {
+            const totalSteps = activeStation.steps.length;
+            const firstTryCount = stepResults.filter(r => r.firstTry).length;
+
+            let score = Math.round((firstTryCount / totalSteps) * 100);
+            if (timedOut) score = Math.max(0, Math.round((stepResults.length / totalSteps) * 65));
+            score = Math.max(0, score - totalMistakes * 3);
+
+            const elapsed = startDuration - Math.max(0, timeLeft);
+            const em = String(Math.floor(elapsed / 60)).padStart(2, '0');
+            const es = String(elapsed % 60).padStart(2, '0');
+
+            const earnedXP = Math.max(25, score * 2 + (gameMode === 'exam' ? 60 : 15));
+            stats.xp += earnedXP;
+            if (!stats.best[activeStation.id] || score > stats.best[activeStation.id]) {
+                stats.best[activeStation.id] = score;
+            }
+            localStorage.setItem('osce_3d_stats', JSON.stringify(stats));
+
+            if (score >= 75 && !timedOut) playSFX('win');
+
+            document.getElementById('res-icon').textContent = timedOut ? '⏰' : (score >= 85 ? '🏆' : score >= 65 ? '👏' : '📚');
+            document.getElementById('res-title').textContent = timedOut
+                ? 'انتهى وقت لجنة الأوسكي!'
+                : (score >= 85 ? 'امتياز! قفلت محطة الأوسكي' : score >= 65 ? 'جيد جداً! عدّيت المحطة' : 'محتاج تراجع التشيك ليست');
+            document.getElementById('res-subtitle').textContent = `${activeStation.title} (${activeStation.enTitle})`;
+            document.getElementById('res-score').textContent = `${score}%`;
+            document.getElementById('res-time').textContent = `${em}:${es}`;
+            document.getElementById('res-xp').textContent = `+${earnedXP} XP`;
+
+            const breakdown = document.getElementById('res-breakdown');
+            breakdown.innerHTML = '';
+            activeStation.steps.forEach((st, idx) => {
+                const res = stepResults[idx];
+                const ok = res && res.firstTry;
+                const done = !!res;
+                breakdown.innerHTML += `
+                    <div class="flex items-start gap-2.5 p-2 rounded-xl bg-white/5 text-xs">
+                        <span class="shrink-0 mt-0.5">${!done ? '⏭️' : ok ? '✅' : '⚠️'}</span>
+                        <div>
+                            <div class="font-bold text-white">${idx + 1}. ${st.fullText}</div>
+                            <div class="text-[11px] text-slate-400 mt-0.5">${st.rationale}</div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            document.getElementById('ui-results').classList.remove('hidden');
+        }
+
+        function retryStation() {
+            if (activeStation) start3DStation(activeStation.id);
+        }
+
+        function returnToLobby() {
+            clearInterval(timerId);
+            activeStation = null;
+            reset3DRoomVisuals();
+            setCameraPreset('overview');
+            document.getElementById('ui-hud').classList.add('hidden');
+            document.getElementById('ui-results').classList.add('hidden');
+            document.getElementById('ui-lobby').classList.remove('hidden');
+            renderLobby();
+        }
+
+        // Modals
+        function openChecklistModal(stationId) {
+            const st = STATIONS.find(s => s.id === stationId);
+            if (!st) return;
+            document.getElementById('modal-cl-title').textContent = `${st.icon} ${st.title} (${st.enTitle})`;
+            document.getElementById('modal-cl-tip').textContent = st.goldenTip;
+            const list = document.getElementById('modal-cl-steps');
+            list.innerHTML = st.steps.map((step, i) => `
+                <div class="p-3 rounded-2xl bg-white/5 border border-white/10 flex items-start gap-2.5">
+                    <span class="w-6 h-6 rounded-lg bg-scrubs-600 text-white text-xs font-black flex items-center justify-center shrink-0">${i + 1}</span>
+                    <div>
+                        <div class="text-xs font-extrabold text-white">${step.fullText}</div>
+                        <div class="text-[11px] text-slate-300 mt-0.5">${step.rationale}</div>
+                    </div>
+                </div>
+            `).join('');
+            document.getElementById('modal-cl-start').onclick = () => start3DStation(st.id);
+            document.getElementById('modal-checklist').classList.remove('hidden');
+        }
+
+        function closeChecklistModal() {
+            document.getElementById('modal-checklist').classList.add('hidden');
+        }
+
+        function openExitModal() {
+            document.getElementById('modal-exit').classList.remove('hidden');
+        }
+
+        function closeExitModal() {
+            document.getElementById('modal-exit').classList.add('hidden');
+        }
+
+        function confirmExit() {
+            closeExitModal();
+            returnToLobby();
+        }
+
+        // Boot 3D Scene & UI on Window Load
+        window.onload = function () {
+            init3D();
+            renderLobby();
+            animate();
+        };
+    </script>
+</body>
+</html>
